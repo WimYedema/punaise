@@ -75,7 +75,7 @@ async function renderCard(pin: SymbolPin, source: Source, context: RenderContext
   const top = path?.[0];
   const node = path?.at(-1);
   if (!document || !top || !node || !text) {
-    return `<div class="pin unresolved" data-id="${id}"><div class="header">${header}</div>${note}<p class="note">Not found in ${escapeHtml(pin.path)}.</p></div>`;
+    return `<div class="pin unresolved" data-id="${id}"><div class="header" tabindex="0" draggable="true" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">${header}</div>${note}<p class="note">Not found in ${escapeHtml(pin.path)}.</p></div>`;
   }
   // Highlight from the top-level ancestor, which starts in the grammar's initial state.
   const tokens = await context.highlighter.tokenize(document, top.range.start.line, node.range.end.line);
@@ -85,7 +85,7 @@ async function renderCard(pin: SymbolPin, source: Source, context: RenderContext
   const signature = linesToHtml(dedented.slice(0, signatureLineCount(text)), context.classes);
   const body = linesToHtml(dedented, context.classes);
   return `<details class="pin" data-id="${id}"${context.expanded.has(pin.id) ? " open" : ""}>
-<summary><div class="header">${header}</div>${note}<pre class="code signature">${signature}</pre></summary>
+<summary draggable="true" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><div class="header">${header}</div>${note}<pre class="code signature">${signature}</pre></summary>
 <pre class="code body">${body}</pre>
 </details>`;
 }

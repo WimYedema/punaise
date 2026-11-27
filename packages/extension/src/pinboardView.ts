@@ -109,7 +109,7 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
 
   /** The webview reports cards being opened or closed, so a re-render keeps them that way. */
   private onMessage(message: unknown): void {
-    const m = message as { type?: unknown; id?: unknown; open?: unknown; index?: unknown; text?: unknown };
+    const m = message as { type?: unknown; id?: unknown; open?: unknown; index?: unknown; text?: unknown; to?: unknown };
     if (m?.type === "pinCandidate" && typeof m.index === "number") return this.options.onPinCandidate?.(m.index);
     if (m?.type === "clearAll") return this.options.onClearAll?.();
     if (m?.type === "pickTheme") return this.options.onPickTheme?.();
@@ -120,6 +120,8 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
     if (typeof m?.id !== "string") return;
     if (m.type === "toggle") {
       this.themes.setExpanded(m.id, m.open === true);
+    } else if (m.type === "move" && typeof m.to === "number") {
+      this.store.move(m.id, m.to); // the webview has already moved the card, so nothing is re-rendered
     } else if (m.type === "open") {
       const pin = this.store.list().find((p) => p.id === m.id);
       if (pin) void openPin(pin);
@@ -204,6 +206,61 @@ document.addEventListener("click", (event) => {
   else if (data.action) vscode.postMessage({ type: data.action });
   else vscode.postMessage({ type: "dismissHint" });
 }, true);
+// Reordering: the card is moved here first, so focus and open state stay, then the host is told its new index.
+function reportMove(card) {
+  vscode.postMessage({ type: "move", id: card.dataset.id, to: [...document.querySelectorAll(".pin")].indexOf(card) });
+}
+let dragged;
+function dropTarget(event) {
+  const card = event.target instanceof Element && event.target.closest(".pin");
+  if (!dragged || !card || card === dragged) return undefined;
+  const box = card.getBoundingClientRect();
+  return { card, after: event.clientY > box.top + box.height / 2 };
+}
+function clearIndicator() {
+  for (const card of document.querySelectorAll(".drop-before, .drop-after")) card.classList.remove("drop-before", "drop-after");
+}
+document.addEventListener("dragstart", (event) => {
+  dragged = event.target instanceof Element && event.target.closest("[draggable]") ? event.target.closest(".pin") : undefined;
+  if (!dragged) return;
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("application/x-punaise-pin", dragged.dataset.id);
+});
+document.addEventListener("dragover", (event) => {
+  const target = dropTarget(event);
+  clearIndicator();
+  if (!target) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "move";
+  target.card.classList.add(target.after ? "drop-after" : "drop-before");
+});
+document.addEventListener("drop", (event) => {
+  const target = dropTarget(event);
+  clearIndicator();
+  if (!target) return;
+  event.preventDefault();
+  if (target.after) target.card.after(dragged);
+  else target.card.before(dragged);
+  reportMove(dragged);
+});
+document.addEventListener("dragend", () => {
+  dragged = undefined;
+  clearIndicator();
+});
+document.addEventListener("keydown", (event) => {
+  if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+  const card = event.target instanceof Element && event.target.closest("[draggable]") && event.target.closest(".pin");
+  if (!card) return;
+  event.preventDefault();
+  const up = event.key === "ArrowUp";
+  const sibling = up ? card.previousElementSibling : card.nextElementSibling;
+  if (!sibling?.classList.contains("pin")) return;
+  const focused = document.activeElement;
+  if (up) sibling.before(card);
+  else sibling.after(card);
+  focused?.focus(); // moving an element in the DOM drops its focus
+  reportMove(card);
+});
 addEventListener("message", (event) => {
   if (event.data?.type === "strip") document.getElementById("strip").innerHTML = event.data.html;
   if (event.data?.type !== "cards") return;
@@ -256,6 +313,9 @@ export function renderPinboardHtml(nonce: string, content: RenderedPins = { html
     .open { margin-left: auto; }
     .remove { color: var(--vscode-descriptionForeground); }
     .open:hover, .remove:hover, .link:hover { color: var(--vscode-textLink-activeForeground); }
+    .pin.drop-before { box-shadow: 0 -3px 0 var(--vscode-focusBorder); }
+    .pin.drop-after { box-shadow: 0 3px 0 var(--vscode-focusBorder); }
+    .unresolved > .header:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
     .open:focus-visible, .remove:focus-visible, .link:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
     kbd { font-family: var(--vscode-editor-font-family); padding: 0 3px; border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); border-radius: 3px; }
     .code { margin: 0; padding: 4px 6px; overflow-x: auto; white-space: pre; tab-size: 4; line-height: 1.4;

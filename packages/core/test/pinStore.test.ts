@@ -84,6 +84,25 @@ describe("PinStore", () => {
     assert.equal(store.list().length, 1);
   });
 
+  test("moves a pin to any position, including first and last, keeping ids", () => {
+    const store = new PinStore();
+    for (const name of ["a", "b", "c", "d"]) store.add(target(name));
+    const ids = () => store.list().map((pin) => pin.id);
+    let changes = 0;
+    store.onChange(() => changes++);
+    assert.equal(store.move("c", 0), true);
+    assert.deepEqual(ids(), ["c", "a", "b", "d"]);
+    assert.equal(store.move("c", 3), true);
+    assert.deepEqual(ids(), ["a", "b", "d", "c"]);
+    assert.equal(store.move("a", 2), true);
+    assert.deepEqual(ids(), ["b", "d", "a", "c"]);
+    assert.equal(store.move("b", 99), true, "positions are clamped");
+    assert.deepEqual(ids(), ["d", "a", "c", "b"]);
+    assert.equal(store.move("b", 3), true);
+    assert.equal(changes, 4, "a move to the same place is not a change");
+    assert.equal(store.move("nope", 0), false);
+  });
+
   test("a removed symbol can be pinned again, at the end", () => {
     const store = new PinStore();
     const a = store.add(target("a")).pin;

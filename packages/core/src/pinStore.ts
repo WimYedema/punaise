@@ -54,6 +54,18 @@ export class PinStore {
     return true;
   }
 
+  /** Moves a pin to position `to` in the order (clamped to the list), keeping its id. Returns false when no pin has this id. */
+  move(id: string, to: number): boolean {
+    const from = this.pins.findIndex((pin) => pin.id === id);
+    if (from === -1) return false;
+    const index = Math.max(0, Math.min(Math.trunc(to), this.pins.length - 1));
+    if (index === from) return true;
+    const [pin] = this.pins.splice(from, 1) as [SymbolPin];
+    this.pins.splice(index, 0, pin);
+    this.changed();
+    return true;
+  }
+
   /** Sets a pin's note, normalized; an empty note removes it. Returns false when no pin has this id. */
   setNote(id: string, text: string): boolean {
     const pin = this.pins.find((p) => p.id === id);

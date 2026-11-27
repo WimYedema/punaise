@@ -66,6 +66,7 @@ describe("ThemeSet", () => {
     before.pins.add(parse);
     before.setExpanded("parse", true);
     before.setExpanded("gone", true);
+    before.pins.move("parse", 0);
     const file = JSON.parse(JSON.stringify(before.toFile()));
     assert.deepEqual(file.themes[1].expanded, ["parse"], "open cards of missing pins are not saved");
 
@@ -74,6 +75,7 @@ describe("ThemeSet", () => {
     assert.deepEqual(after.list(), before.list());
     assert.equal(after.current().id, "simulation");
     assert.deepEqual(after.pins.list(), before.pins.list());
+    assert.deepEqual(after.pins.list().map((pin) => pin.id), ["parse", "simulation-service-run"], "a reordered theme keeps its order");
     assert.deepEqual([...after.expanded()], ["parse"]);
     after.switchTo(SCRATCH_ID);
     assert.deepEqual(after.pins.list().map((pin) => pin.id), ["parse"]);

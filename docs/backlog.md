@@ -274,13 +274,14 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
 
 ### PUN-013 Reorder pins
 
-- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-011
+- **Status:** done · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-011
 - **Description:** Cards can be dragged to a new position; a drop indicator shows where the card will land. For keyboard users, `Alt+Up` and `Alt+Down` on a focused card header move it by one place. The new order is the canonical pin order, persisted and exported. Dragging never toggles, opens or removes a card.
 - **Acceptance criteria:**
   - Dragging a card to any position, including first and last, gives that order, which survives a restart.
   - The keyboard moves work and keep focus on the moved card.
   - Pin ids do not change when reordering.
 - **Out of scope:** dragging pins between themes or into the editor.
+- **Note:** The webview moves the card itself and tells the host its new index, so nothing is re-rendered and focus and open cards stay as they were. The drag handle is the card header (for a found symbol that includes the signature, which can therefore no longer be selected as text). Unresolved cards' headers became focusable so they can be moved by keyboard too. Drag and the keyboard moves were checked by reading the code; the store, persistence and markup are tested.
 
 ### PUN-014 Follow-cursor and fixed modes
 
@@ -383,3 +384,9 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
   - At most one tip is visible, and it does not change while the panel is open.
   - Dismissed tips do not come back; Don't show tips hides all of them after a restart.
 - **Out of scope:** tips anywhere outside the panel, onboarding walkthroughs.
+
+### PUN-031 Fix the flaky rename-and-undo live pins test
+
+- *Not ready: found while doing PUN-013.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** XS · **Depends on:** —
+- **Description:** "renaming shows the pin as not found; undo resolves it again" in `livePins.test.ts` failed once in four runs: it runs the global `undo` command and re-renders without waiting for the edit to apply, so the second render can find nothing changed. Wait for the document change (or undo with an explicit edit) before rendering.

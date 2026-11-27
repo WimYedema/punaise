@@ -49,6 +49,14 @@ suite("Pin cards", () => {
     assert.match(html, /class="pin unresolved"[\s\S]*renamed[\s\S]*Not found in sample\.ts/);
   });
 
+  test("every card header is a drag handle that the keyboard can reach", async () => {
+    const { html } = await renderPins(pins().list(), new Set(), new CodeHighlighter());
+    const cards = html.match(/class="pin[ "]/g)?.length ?? 0;
+    assert.ok(cards >= 2);
+    assert.equal(html.match(/<summary draggable="true" aria-keyshortcuts="Alt\+ArrowUp Alt\+ArrowDown">/g)?.length, cards - 1);
+    assert.match(html, /class="pin unresolved"[^>]*><div class="header" tabindex="0" draggable="true"/);
+  });
+
   test("expanded cards render open", async () => {
     const { html } = await renderPins(pins().list(), new Set(["parse"]), new CodeHighlighter());
     assert.match(html, /data-id="parse" open>/);
@@ -77,7 +85,7 @@ suite("Pin cards", () => {
     store.setNote("renamed", "Was it renamed?");
     for (const expanded of [new Set<string>(), new Set(["simulation-service-run"])]) {
       const { html } = await renderPins(store.list(), expanded, new CodeHighlighter());
-      assert.match(html, /<summary><div class="header">[^]*?<\/div><div class="note-row"><button class="note-text" data-note="simulation-service-run"[^>]*>Retries &lt;are&gt; handled in the worker\.<\/button><\/div><pre class="code signature">/);
+      assert.match(html, /<summary draggable="true"[^>]*><div class="header">[^]*?<\/div><div class="note-row"><button class="note-text" data-note="simulation-service-run"[^>]*>Retries &lt;are&gt; handled in the worker\.<\/button><\/div><pre class="code signature">/);
       assert.match(html, /class="pin unresolved"[^]*?<div class="note-row"><button class="note-text" data-note="renamed"[^>]*>Was it renamed\?</);
       assert.equal(html.match(/class="link add-note" data-note="parse"/g)?.length, 1);
       assert.doesNotMatch(html, /add-note" data-note="(simulation-service-run|renamed)"/);
