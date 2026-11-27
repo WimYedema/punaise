@@ -40,6 +40,7 @@ export class CandidateStrip implements vscode.Disposable {
   private state: StripState = { candidates: [] };
   private timer?: ReturnType<typeof setTimeout>;
   private runs = 0;
+  private latest: Promise<void> = Promise.resolve();
   private readonly disposables: vscode.Disposable[];
 
   constructor(
@@ -54,11 +55,15 @@ export class CandidateStrip implements vscode.Disposable {
     this.schedule();
   }
 
-  /** Recomputes the candidates now. */
-  async update(): Promise<void> {
-    const run = ++this.runs;
+  /** Recomputes the candidates now. Resolves once the strip shows the newest result. */
+  update(): Promise<void> {
+    this.latest = this.compute(++this.runs);
+    return this.latest;
+  }
+
+  private async compute(run: number): Promise<void> {
     const state = await candidatesAt(vscode.window.activeTextEditor);
-    if (run !== this.runs) return;
+    if (run !== this.runs) return this.latest; // overtaken by a newer update, which will show its result
     this.state = state;
     this.onUpdate(this.html());
   }
