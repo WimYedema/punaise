@@ -9,7 +9,7 @@ Keep the code you are reasoning about in view. Pin the functions, classes, metho
 The Punaise panel opens in the secondary side bar on the right (in the activity bar on VS Code before 1.106).
 
 - **Pin** the symbol under the cursor with `Alt+P` (`Cmd+Alt+P` on macOS), or click it, or one of its enclosing symbols, in the strip at the top of the panel.
-- **Pin lines**: select them and choose **Pin Selection** from the editor's context menu.
+- **Pin lines**: select them and press `Alt+P`, or choose **Pin Selection** from the editor's context menu. A selection within one line, such as a double-clicked name, still pins the symbol.
 - **Read** a pin's signature and documentation on its card; click the card to expand the full code.
 - **Note** why a pin matters with **Add note** on its card.
 - **Reorder** pins by dragging, or with `Alt+Up` / `Alt+Down`. **Open** the source with `↗`, **remove** a pin with `×`, or use **Clear all**.

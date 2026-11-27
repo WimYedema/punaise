@@ -410,3 +410,18 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
 - **Status:** done · **Owner:** agent · **Tier:** standard · **Estimate:** XS · **Depends on:** —
 - **Description:** "renaming shows the pin as not found; undo resolves it again" in `livePins.test.ts` failed once in four runs: it runs the global `undo` command and re-renders without waiting for the edit to apply, so the second render can find nothing changed. Wait for the document change (or undo with an explicit edit) before rendering.
 - **Note:** Renumbered from a duplicate PUN-031. The test now waits for the undo to reach the document before rendering again.
+
+### PUN-034 Alt+P pins a selection when there is one
+
+- **Status:** done · **Owner:** agent · **Tier:** standard · **Estimate:** XS · **Depends on:** PUN-031
+- **Description:** Found while trying 0.2.0: with lines selected, Alt+P pinned the enclosing function, but the user expected the lines. **Pin Current Symbol** now pins the selection instead (as **Pin Selection** does) when the selection covers at least one whole line or spans several lines. A selection inside a single line, such as a double-clicked name, still pins the symbol.
+- **Acceptance criteria:**
+  - Alt+P with whole lines selected creates a selection pin; with a word selected or no selection, it pins the symbol as before.
+  - The empty-state hint and the README describe the new behaviour.
+- **Out of scope:** a separate keybinding for Pin Selection; converting between pin types (PUN-035).
+
+### PUN-035 Turn a selection pin into a symbol pin
+
+- *Not ready: idea from trying 0.2.0; wait for tester feedback on whether the strip already covers it.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** XS · **Depends on:** PUN-034
+- **Description:** A small action on a selection card that pins its enclosing symbol in its place. Today the strip pins the symbol and `×` removes the selection pin, which may be enough.

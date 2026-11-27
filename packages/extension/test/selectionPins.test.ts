@@ -1,7 +1,7 @@
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { PinStore, serializePins, type SelectionPin } from "@punaise/core";
-import { pinSelection } from "../src/pinCommand";
+import { pinCurrentSymbol, pinSelection } from "../src/pinCommand";
 import { renderCards, repinTarget, type RenderContext } from "../src/pinRenderer";
 import { CodeHighlighter, StyleClasses } from "../src/highlighter";
 
@@ -77,6 +77,23 @@ suite("Selection pins", () => {
     await selectLines("export const first", "export const second");
     await pinSelection(store, 5000);
     assert.deepEqual((store.list()[0] as SelectionPin).anchor.container, []);
+  });
+
+  test("Pin Current Symbol pins whole selected lines, but the symbol for a word or a cursor", async () => {
+    await selectLines("console.log");
+    assert.equal((await pinCurrentSymbol(store, 5000)).kind, "pinned");
+    assert.equal(store.list()[0]?.type, "selection");
+
+    const editor = vscode.window.activeTextEditor;
+    assert.ok(editor);
+    editor.selection = new vscode.Selection(3, 4, 3, 41); // the whole line without its indent
+    assert.equal((await pinCurrentSymbol(store, 5000)).kind, "alreadyPinned");
+
+    editor.selection = new vscode.Selection(3, 4, 3, 11); // "console"
+    await pinCurrentSymbol(store, 5000);
+    editor.selection = new vscode.Selection(4, 6, 4, 6);
+    await pinCurrentSymbol(store, 5000);
+    assert.deepEqual(store.list().map((pin) => pin.type), ["selection", "symbol"]);
   });
 
   test("an empty selection pins nothing", async () => {

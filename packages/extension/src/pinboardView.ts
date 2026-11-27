@@ -294,7 +294,7 @@ addEventListener("message", (event) => {
 export function renderPinboardHtml(nonce: string, content: RenderedPins = { html: "", css: "" }, strip = "", keybinding?: string, theme?: ThemeInfo): string {
   const csp = `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';`;
   const hint = keybinding
-    ? `<p class="empty">Put the cursor in a function or class and click it above, or press <kbd>${keybinding}</kbd>.
+    ? `<p class="empty">Put the cursor in a function or class and click it above, or press <kbd>${keybinding}</kbd>. Select lines first to pin just those.
   <button class="link" data-dismiss="hint">Don't show again</button></p>`
     : "<p>No pins yet.</p>";
   const body = content.html ? `<div class="toolbar"><button class="link" data-action="clearAll">Clear all</button></div>

@@ -9,10 +9,15 @@ export type PinOutcome =
 /** How long to wait for a language server that is still starting (Pylance took about 5 s in PUN-003). */
 const DEFAULT_WAIT_MS = 10_000;
 
-/** Pins the innermost symbol at the cursor of the active editor. */
+/**
+ * Pins the innermost symbol at the cursor of the active editor, or the selected lines when the
+ * selection covers at least one whole line. A selection inside one line, such as a double-clicked
+ * name, still pins the symbol.
+ */
 export async function pinCurrentSymbol(store: PinStore, waitMs = DEFAULT_WAIT_MS): Promise<PinOutcome> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) return { kind: "noEditor" };
+  if (coversWholeLine(editor)) return pinSelection(store, waitMs);
   const document = editor.document;
   if (document.isUntitled) return { kind: "untitled" };
 
@@ -49,7 +54,14 @@ export async function pinSelection(store: PinStore, waitMs = DEFAULT_WAIT_MS): P
   return { kind: result.added ? "pinned" : "alreadyPinned", result };
 }
 
-export const documentLines = (document: vscode.TextDocument): string[] => document.getText().split(/\r?\n/);
+function coversWholeLine({ selection, document }: vscode.TextEditor): boolean {
+  if (selection.isEmpty) return false;
+  if (selection.start.line !== selection.end.line) return true;
+  const line = document.lineAt(selection.start.line);
+  return selection.start.character <= line.firstNonWhitespaceCharacterIndex && selection.end.character >= line.text.trimEnd().length;
+}
+
+export const documentLines =(document: vscode.TextDocument): string[] => document.getText().split(/\r?\n/);
 
 /** The path stored in pins: relative to the workspace folder, with forward slashes. */
 export function workspacePath(uri: vscode.Uri): string {
