@@ -55,7 +55,7 @@ These came out of the [user journeys](journeys.md) and must be settled by a huma
 | D-4 | Add a simple "Pin with neighbours" action in Phase 1 or 2, before full Phase 3 suggestions? | Phase 1–2 scope | open |
 | D-5 | Guardrail: a note is a short line attached to a pin, and nothing requires one. Adopt as a product principle? | All note features | adopted 2026-11-27 (vision principle 9) |
 | D-6 | Must a symbol's `kind` match for a pin to count as resolved, or only name and container chain, with kind as a tie-breaker? Kinds vary by language server and change on refactors such as function → `const` arrow ([symbol identity spike](spikes/symbol-identity.md)). | design.md resolution states, PUN-004, PUN-008 | decided 2026-11-20: name and container chain must match; kind is a tie-breaker |
-| D-7 | How are selection pins anchored so they survive edits: enclosing symbol plus line offsets, a text fingerprint of the selection, or both? | PUN-031, pin format | open |
+| D-7 | How are selection pins anchored so they survive edits: enclosing symbol plus line offsets, a text fingerprint of the selection, or both? | PUN-031, PUN-033, pin format | decided 2026-11-27: both. An anchor (innermost enclosing symbol, or the file, plus line offsets from its first line) and three whitespace-stripped hashes (the selection, 2 lines before, 2 after). The selection hash alone decides whether the content changed; context and offset only choose between copies. Moves are followed silently; changes are detected and shown, never repaired without the user ([design.md](design.md#selection-pins)) |
 
 ## Phase 0: Validation prototype
 
@@ -355,11 +355,27 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
 
 ### PUN-031 Selection pins
 
-- *Not ready: blocked on D-7 (how selection pins are anchored).*
 - **Status:** todo · **Owner:** agent · **Tier:** strong · **Estimate:** M · **Depends on:** PUN-011, D-7
-- **Description:** Pin an arbitrary selection of code, not only a whole symbol: a new pin type `selection` in the pin format, shown as a card like a symbol pin, kept live, and re-found after edits by the anchoring that D-7 settles.
-- **Acceptance criteria:** to be written once D-7 is decided.
-- **Out of scope:** selections across files.
+- **Description:** Pin a range of lines, not only a whole symbol. A new command **Punaise: Pin Selection** (`punaise.pinSelection`, in the editor context menu when there is a selection, no default keybinding) pins the selected lines, extended to whole lines, as a new pin type `selection` ([design.md](design.md#selection-pins)). The pin stores an anchor (the innermost enclosing symbol's identity and line offsets from that symbol's first line, or the file when there is no enclosing symbol) and three hashes: the selection, the 2 non-blank lines before it and the 2 after, each with all whitespace removed. It shows as a card like a symbol pin (titled with the enclosing symbol and the line range), kept live (PUN-008), and resolves as follows: the selection hash at the stored offset means **resolved**; otherwise an exact match elsewhere is followed and the stored offset updated (still **resolved**), picking between several matches by: inside the enclosing symbol first, then most matching context hashes, then nearest to the stored offset. No match at all shows the card as **missing**, like a symbol pin. This item reuses PUN-011's persistence, export and import for the new type.
+- **Acceptance criteria:**
+  - Pin Selection on lines inside a method creates a selection pin; on top-level lines it anchors to the file. A selection that is already pinned is not pinned twice.
+  - Editing code above the enclosing symbol, or inside the symbol above the selection, keeps the card showing the same lines.
+  - Reformatting the selected lines (whitespace only) keeps the pin resolved.
+  - Two identical copies of the selected lines in the symbol: the pin keeps showing the copy whose context matches, and with identical context the copy nearest the stored offset (core unit tests).
+  - Changing or deleting the selected lines shows the card as missing (until PUN-033 adds the changed state).
+  - What is stored and exported contains hashes and offsets, never code (checked by a test); export and import round-trip selection pins, and files from before this item still load.
+  - The matching logic lives in `packages/core` and has unit tests.
+- **Out of scope:** the changed and ambiguous states and their actions (PUN-033); character-level selections within a line; selections across files; following a selection to another file; documentation view and signature view for selection cards.
+
+### PUN-033 Changed and ambiguous selection pins
+
+- **Status:** todo · **Owner:** agent · **Tier:** strong · **Estimate:** S · **Depends on:** PUN-031
+- **Description:** Two states that PUN-031 shows as missing. **Changed:** the enclosing symbol is found but the selection hash matches nowhere; the card shows the lines now at the stored offset (same line count) with a "changed" badge and the actions **Re-pin as shown** (recompute the hashes for those lines) and **Unpin**. **Ambiguous:** the enclosing symbol is gone and several matches in the file tie on context and are equally near; the card lists the candidates by line number, clicking one re-pins there. Detection stays read-only: nothing is re-pinned without the user choosing it.
+- **Acceptance criteria:**
+  - Editing a pinned selection shows it as changed with the current lines; Re-pin as shown makes it resolved again; Unpin removes it.
+  - Deleting the enclosing symbol with two equal copies of the lines left in the file shows the ambiguous state; picking a candidate resolves the pin to it.
+  - Both states can be reached and acted on with the keyboard.
+- **Out of scope:** suggesting candidates by similarity rather than exact hash; Git history.
 
 ### PUN-020 Recruit external testers
 

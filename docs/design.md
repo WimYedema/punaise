@@ -76,6 +76,26 @@ The `README.md` explains the format in plain language. It is the file an agent r
 - Pin order in the array is the canonical display order.
 - One theme per file, to limit merge conflicts.
 
+### Selection pins
+
+A `selection` pin keeps a range of whole lines (decision D-7). It stores where the lines were and hashes of what they were, never the code:
+
+```json
+{
+  "id": "service-run-retry-loop",
+  "type": "selection",
+  "path": "src/services/simulation.py",
+  "anchor": { "container": ["SimulationService", "run"], "startLine": 4, "endLine": 9 },
+  "hashes": { "selection": "3f9a0c1d2b7e4a65", "before": "a1b2c3d4e5f60718", "after": "0f1e2d3c4b5a6978" }
+}
+```
+
+- `anchor.container` is the innermost enclosing symbol as a full chain, outermost first. An empty array anchors to the file.
+- `startLine` and `endLine` are zero-based and inclusive, counted from the anchor's first line.
+- Each hash is the first 16 hex characters of the SHA-256 of the text with all whitespace removed, so reformatting is not a change. `before` and `after` cover the 2 nearest non-blank lines on each side, or fewer at the start or end of the file.
+- Only the `selection` hash decides whether the content changed. The context hashes and the offset only choose between identical copies: prefer a match inside the anchor, then the most matching context hashes, then the one nearest the stored offset.
+- An exact match is followed silently and the stored offset updated. A changed selection is shown as changed and repaired only when the user chooses to.
+
 ## Technical direction
 
 The extension host owns all privileged work; the webview only renders, and a small shared core powers the extension, the CLI and the MCP server.
@@ -148,6 +168,7 @@ Every pin resolves to exactly one state:
 | Moved | Found elsewhere by name and container | Pin with a "moved" badge and a one-click path update |
 | Renamed candidate | Not found, but a likely match exists (fingerprint, Git history) | Warning with a proposed replacement |
 | Ambiguous | Several matches and no fingerprint to decide | Warning listing the candidates |
+| Changed | A selection pin's anchor is found but its lines no longer match | Pin showing the current lines with a "changed" badge, offering re-pin or unpin |
 | Missing | No plausible match | Error, kept in the theme until removed |
 | Missing heading | Markdown heading no longer exists | Error with nearest-heading suggestion |
 | Unsupported | Language server lacks the capability | Muted pin with an explanation |
