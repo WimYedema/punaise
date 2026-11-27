@@ -1,7 +1,9 @@
 /** Display name of the product, shared by the extension, CLI and MCP server. */
 export const PRODUCT_NAME = "Punaise";
 
-export { SYMBOL_KINDS, isSameSymbol, type SymbolIdentity, type SymbolKind, type SymbolPin, type SymbolTarget } from "./pin.js";
+export { SYMBOL_KINDS, isSamePin, isSameSymbol, isSymbolTarget, type Pin, type PinTarget, type SymbolIdentity, type SymbolKind, type SymbolPin, type SymbolTarget } from "./pin.js";
+export type { SelectionAnchor, SelectionHashes, SelectionPin, SelectionTarget } from "./pin.js";
+export { anchorSelection, findSelection, hashLines, type LineRange } from "./selection.js";
 export { PinStore, baseId, type AddResult } from "./pinStore.js";
 export { symbolAtPosition, symbolChainAtPosition, type Position, type SymbolNode } from "./symbolAtPosition.js";
 export { findSymbol, findSymbolPath } from "./symbolAtPosition.js";

@@ -34,7 +34,7 @@ suite("Pin candidate strip", () => {
       await strip.update();
       assert.deepEqual(chips(strip.html()), ["SimulationService", "run"]);
       assert.equal(strip.pin(1)?.added, true);
-      assert.deepEqual(store.list().map((pin) => pin.symbol.name), ["run"]);
+      assert.deepEqual(store.list().map((pin) => pin.type === "symbol" && pin.symbol.name), ["run"]);
       assert.deepEqual(chips(strip.html()), ["SimulationService", "run (pinned)"]);
       assert.equal(strip.pin(1)?.added, false);
       assert.equal(store.list().length, 1);

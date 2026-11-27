@@ -1,9 +1,9 @@
 import * as vscode from "vscode";
-import { symbolAtPosition, type AddResult, type PinStore, type SymbolKind, type SymbolNode } from "@punaise/core";
+import { anchorSelection, symbolAtPosition, type AddResult, type PinStore, type SymbolKind, type SymbolNode } from "@punaise/core";
 
 export type PinOutcome =
   | { kind: "pinned" | "alreadyPinned"; result: AddResult }
-  | { kind: "noEditor" | "untitled" | "noSymbols" | "notInSymbol" }
+  | { kind: "noEditor" | "untitled" | "noSymbols" | "notInSymbol" | "noSelection" }
   | { kind: "noProvider" | "flatSymbols"; languageId: string };
 
 /** How long to wait for a language server that is still starting (Pylance took about 5 s in PUN-003). */
@@ -27,6 +27,29 @@ export async function pinCurrentSymbol(store: PinStore, waitMs = DEFAULT_WAIT_MS
   const result = store.add({ path: workspacePath(document.uri), symbol });
   return { kind: result.added ? "pinned" : "alreadyPinned", result };
 }
+
+/**
+ * Pins the selected lines of the active editor, extended to whole lines, anchored to the innermost
+ * enclosing symbol or, without one or without a language server, to the file (decision D-7).
+ */
+export async function pinSelection(store: PinStore, waitMs = DEFAULT_WAIT_MS): Promise<PinOutcome> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) return { kind: "noEditor" };
+  const { document, selection } = editor;
+  if (document.isUntitled) return { kind: "untitled" };
+  const start = selection.start.line;
+  // A selection of whole lines usually ends at the start of the next line, which is not part of it.
+  const end = selection.end.character === 0 && selection.end.line > start ? selection.end.line - 1 : selection.end.line;
+  const lines = documentLines(document);
+  if (selection.isEmpty || lines.slice(start, end + 1).every((line) => line.trim() === "")) return { kind: "noSelection" };
+
+  const symbols = await fetchSymbols(document.uri, waitMs);
+  const nodes = symbols && isHierarchical(symbols) ? symbols.map(toNode) : [];
+  const result = store.add({ path: workspacePath(document.uri), ...anchorSelection(nodes, lines, { start, end }) });
+  return { kind: result.added ? "pinned" : "alreadyPinned", result };
+}
+
+export const documentLines = (document: vscode.TextDocument): string[] => document.getText().split(/\r?\n/);
 
 /** The path stored in pins: relative to the workspace folder, with forward slashes. */
 export function workspacePath(uri: vscode.Uri): string {
@@ -73,12 +96,16 @@ export function toKind(kind: vscode.SymbolKind): SymbolKind {
 
 /** Tells the user what happened, specifically, instead of failing silently. */
 export function showOutcome(outcome: PinOutcome): void {
+  const name = (result: AddResult) => (result.pin.type === "symbol" ? result.pin.symbol.name : "the selection");
   switch (outcome.kind) {
     case "pinned":
-      vscode.window.setStatusBarMessage(`Punaise: pinned ${outcome.result.pin.symbol.name}`, 3000);
+      vscode.window.setStatusBarMessage(`Punaise: pinned ${name(outcome.result)}`, 3000);
       return;
     case "alreadyPinned":
-      vscode.window.setStatusBarMessage(`Punaise: ${outcome.result.pin.symbol.name} is already pinned`, 3000);
+      vscode.window.setStatusBarMessage(`Punaise: ${name(outcome.result)} is already pinned`, 3000);
+      return;
+    case "noSelection":
+      void vscode.window.showInformationMessage("Punaise: select the lines of code to pin first.");
       return;
     case "noEditor":
       void vscode.window.showInformationMessage("Punaise: open a file and put the cursor in a function or class to pin it.");

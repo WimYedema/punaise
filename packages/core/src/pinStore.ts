@@ -1,14 +1,14 @@
-import { isSameSymbol, normalizeNote, type SymbolPin, type SymbolTarget } from "./pin.js";
+import { isSamePin, isSymbolTarget, normalizeNote, type Pin, type PinTarget, type SelectionTarget } from "./pin.js";
 
 export interface AddResult {
-  pin: SymbolPin;
-  /** False when the symbol was already pinned; `pin` is then the existing pin. */
+  pin: Pin;
+  /** False when the symbol or selection was already pinned; `pin` is then the existing pin. */
   added: boolean;
 }
 
-/** In-memory, ordered list of symbol pins. New pins go to the end. */
+/** In-memory, ordered list of pins. New pins go to the end. */
 export class PinStore {
-  private pins: SymbolPin[] = [];
+  private pins: Pin[] = [];
   private readonly listeners = new Set<() => void>();
 
   /** Calls `listener` after every change; returns an unsubscribe function. */
@@ -18,28 +18,27 @@ export class PinStore {
   }
 
   /** Replaces all pins with previously saved ones, keeping their ids and order. */
-  restore(pins: readonly SymbolPin[]): void {
-    this.pins = pins.map((pin) => ({ ...pin, symbol: { ...pin.symbol, container: [...pin.symbol.container] } }));
+  restore(pins: readonly Pin[]): void {
+    this.pins = structuredClone([...pins]);
     this.changed();
   }
 
   /** Removes every pin and returns them, in order, so the caller can offer undo. */
-  clear(): SymbolPin[] {
+  clear(): Pin[] {
     const removed = this.pins;
     this.pins = [];
     if (removed.length > 0) this.changed();
     return removed;
   }
 
-  add(target: SymbolTarget): AddResult {
-    const existing = this.pins.find((pin) => isSameSymbol(pin, target));
+  /** Pins a symbol or a selection; only the target's identity fields are kept. */
+  add(target: PinTarget): AddResult {
+    const existing = this.pins.find((pin) => isSamePin(pin, target));
     if (existing) return { pin: existing, added: false };
-    const pin: SymbolPin = {
-      id: this.uniqueId(baseId(target)),
-      type: "symbol",
-      path: target.path,
-      symbol: { ...target.symbol, container: [...target.symbol.container] },
-    };
+    const id = this.uniqueId(baseId(target));
+    const pin: Pin = isSymbolTarget(target)
+      ? { id, type: "symbol", path: target.path, symbol: structuredClone(target.symbol) }
+      : { id, type: "selection", path: target.path, anchor: structuredClone(target.anchor), hashes: { ...target.hashes } };
     this.pins.push(pin);
     this.changed();
     return { pin, added: true };
@@ -60,8 +59,18 @@ export class PinStore {
     if (from === -1) return false;
     const index = Math.max(0, Math.min(Math.trunc(to), this.pins.length - 1));
     if (index === from) return true;
-    const [pin] = this.pins.splice(from, 1) as [SymbolPin];
+    const [pin] = this.pins.splice(from, 1) as [Pin];
     this.pins.splice(index, 0, pin);
+    this.changed();
+    return true;
+  }
+
+  /** Updates where a selection pin's lines are, after they moved. Returns false when no selection pin has this id. */
+  reanchor(id: string, target: Omit<SelectionTarget, "path">): boolean {
+    const pin = this.pins.find((p) => p.id === id);
+    if (pin?.type !== "selection") return false;
+    pin.anchor = structuredClone(target.anchor);
+    pin.hashes = { ...target.hashes };
     this.changed();
     return true;
   }
@@ -79,7 +88,7 @@ export class PinStore {
   }
 
   /** The pins in display order. The returned array is a copy. */
-  list(): readonly SymbolPin[] {
+  list(): readonly Pin[] {
     return [...this.pins];
   }
 
@@ -94,9 +103,12 @@ export class PinStore {
   }
 }
 
-/** Kebab-case id from the container chain and name, e.g. `simulation-service-run`. */
-export function baseId(target: SymbolTarget): string {
-  const words = [...target.symbol.container, target.symbol.name]
+/** Kebab-case id from the container chain and name, e.g. `simulation-service-run`, or `simulation-service-run-selection`. */
+export function baseId(target: PinTarget): string {
+  const names = isSymbolTarget(target)
+    ? [...target.symbol.container, target.symbol.name]
+    : [...(target.anchor.container.length > 0 ? target.anchor.container : [target.path.split("/").at(-1) ?? ""]), "selection"];
+  const words = names
     .join(" ")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .toLowerCase()

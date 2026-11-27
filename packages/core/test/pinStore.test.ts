@@ -1,6 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { PinStore, baseId, isSameSymbol, type SymbolTarget } from "../src/index.js";
+import { PinStore, baseId, isSameSymbol, type SymbolPin, type SymbolTarget } from "../src/index.js";
+
+const names = (store: PinStore) => store.list().map((pin) => (pin as SymbolPin).symbol.name);
 
 function target(name: string, container: string[] = [], overrides: Partial<SymbolTarget["symbol"]> & { path?: string } = {}): SymbolTarget {
   const { path = "src/services/simulation.ts", ...symbol } = overrides;
@@ -17,7 +19,7 @@ describe("PinStore", () => {
     store.add(target("run", ["SimulationService"]));
     store.add(target("simulate", [], { kind: "function", path: "src/api/simulation.py" }));
     store.add(target("SimulationService", [], { kind: "class" }));
-    assert.deepEqual(store.list().map((pin) => pin.symbol.name), ["run", "simulate", "SimulationService"]);
+    assert.deepEqual(names(store), ["run", "simulate", "SimulationService"]);
   });
 
   test("builds pins with the design's field names", () => {
@@ -45,7 +47,7 @@ describe("PinStore", () => {
     store.add(target("a"));
     store.add(target("b"));
     store.add(target("a"));
-    assert.deepEqual(store.list().map((pin) => pin.symbol.name), ["a", "b"]);
+    assert.deepEqual(names(store), ["a", "b"]);
   });
 
   test("same name in a different container, path or kind is a different pin", () => {
@@ -74,7 +76,7 @@ describe("PinStore", () => {
     const b = store.add(target("b")).pin;
     store.add(target("c"));
     assert.equal(store.remove(b.id), true);
-    assert.deepEqual(store.list().map((pin) => pin.symbol.name), ["a", "c"]);
+    assert.deepEqual(names(store), ["a", "c"]);
   });
 
   test("removing an unknown id returns false", () => {
@@ -109,7 +111,7 @@ describe("PinStore", () => {
     store.add(target("b"));
     store.remove(a.id);
     assert.equal(store.add(target("a")).added, true);
-    assert.deepEqual(store.list().map((pin) => pin.symbol.name), ["b", "a"]);
+    assert.deepEqual(names(store), ["b", "a"]);
   });
 
   test("list returns a copy, and pins do not share the caller's container array", () => {
@@ -118,7 +120,7 @@ describe("PinStore", () => {
     store.add(t);
     t.symbol.container.push("Mutated");
     (store.list() as unknown[]).length = 0;
-    assert.deepEqual(store.list()[0]?.symbol.container, ["SimulationService"]);
+    assert.deepEqual((store.list()[0] as SymbolPin | undefined)?.symbol.container, ["SimulationService"]);
   });
 });
 

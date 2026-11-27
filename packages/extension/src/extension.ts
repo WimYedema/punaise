@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { PinStore, ThemeSet } from "@punaise/core";
 import { PinboardViewProvider } from "./pinboardView";
-import { pinCurrentSymbol, showOutcome, type PinOutcome } from "./pinCommand";
+import { pinCurrentSymbol, pinSelection, showOutcome, type PinOutcome } from "./pinCommand";
 import { CandidateStrip } from "./candidateStrip";
 import { PinnedFileWatcher } from "./pinnedFileWatcher";
 import { restoreThemes, saveThemesOnChange } from "./pinPersistence";
@@ -40,7 +40,7 @@ export async function clearAllPins(
   if ((await ask(`Punaise: cleared ${removed.length} pin${removed.length === 1 ? "" : "s"}.`, "Undo")) !== "Undo") return;
   const since = store.list();
   store.restore(removed);
-  for (const pin of since) store.add({ path: pin.path, symbol: pin.symbol });
+  for (const pin of since) store.add(pin);
   changed();
 }
 
@@ -105,6 +105,11 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand("punaise.pinCurrentSymbol", async () => {
       const outcome = await pinCurrentSymbol(store);
+      await afterPin(outcome);
+      return outcome;
+    }),
+    vscode.commands.registerCommand("punaise.pinSelection", async () => {
+      const outcome = await pinSelection(store);
       await afterPin(outcome);
       return outcome;
     }),

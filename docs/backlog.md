@@ -355,7 +355,7 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
 
 ### PUN-031 Selection pins
 
-- **Status:** todo · **Owner:** agent · **Tier:** strong · **Estimate:** M · **Depends on:** PUN-011, D-7
+- **Status:** done · **Owner:** agent · **Tier:** strong · **Estimate:** M · **Depends on:** PUN-011, D-7
 - **Description:** Pin a range of lines, not only a whole symbol. A new command **Punaise: Pin Selection** (`punaise.pinSelection`, in the editor context menu when there is a selection, no default keybinding) pins the selected lines, extended to whole lines, as a new pin type `selection` ([design.md](design.md#selection-pins)). The pin stores an anchor (the innermost enclosing symbol's identity and line offsets from that symbol's first line, or the file when there is no enclosing symbol) and three hashes: the selection, the 2 non-blank lines before it and the 2 after, each with all whitespace removed. It shows as a card like a symbol pin (titled with the enclosing symbol and the line range), kept live (PUN-008), and resolves as follows: the selection hash at the stored offset means **resolved**; otherwise an exact match elsewhere is followed and the stored offset updated (still **resolved**), picking between several matches by: inside the enclosing symbol first, then most matching context hashes, then nearest to the stored offset. No match at all shows the card as **missing**, like a symbol pin. This item reuses PUN-011's persistence, export and import for the new type.
 - **Acceptance criteria:**
   - Pin Selection on lines inside a method creates a selection pin; on top-level lines it anchors to the file. A selection that is already pinned is not pinned twice.
@@ -366,6 +366,7 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
   - What is stored and exported contains hashes and offsets, never code (checked by a test); export and import round-trip selection pins, and files from before this item still load.
   - The matching logic lives in `packages/core` and has unit tests.
 - **Out of scope:** the changed and ambiguous states and their actions (PUN-033); character-level selections within a line; selections across files; following a selection to another file; documentation view and signature view for selection cards.
+- **Note:** 12 source files instead of 8 (at the 1.5× limit): widening `SymbolPin` to a `Pin` union touched five files with one- or two-line type changes. Without a language server the selection anchors to the file. Selection cards are always open, with no collapsed signature view.
 
 ### PUN-033 Changed and ambiguous selection pins
 

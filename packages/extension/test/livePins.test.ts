@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
-import { PinStore, type SymbolPin } from "@punaise/core";
+import { PinStore, type Pin } from "@punaise/core";
 import { renderCards, type RenderContext } from "../src/pinRenderer";
 import { CodeHighlighter, StyleClasses } from "../src/highlighter";
 import { PinnedFileWatcher } from "../src/pinnedFileWatcher";
@@ -48,7 +48,7 @@ const context = (): RenderContext => ({ highlighter: new CodeHighlighter(), clas
 const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&gt;/g, ">");
 
 suite("Live pins", () => {
-  let pins: SymbolPin[];
+  let pins: Pin[];
 
   suiteSetup(async () => {
     await vscode.workspace.fs.writeFile(uriOf("live.ts"), new TextEncoder().encode(LIVE));

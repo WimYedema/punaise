@@ -28,7 +28,7 @@ const importedName = (label: ThemeLabel) => label.name ?? "Imported";
 function addPins(store: PinStore, parsed: Extract<ParseResult, { ok: true }>): ImportResult {
   const result: ImportResult = { added: 0, duplicates: 0, skipped: parsed.skipped };
   for (const pin of parsed.pins) {
-    const { pin: added, added: isNew } = store.add({ path: pin.path, symbol: pin.symbol });
+    const { pin: added, added: isNew } = store.add(pin);
     if (!isNew) {
       result.duplicates++;
       continue;

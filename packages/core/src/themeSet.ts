@@ -1,4 +1,4 @@
-import type { SymbolPin } from "./pin.js";
+import type { Pin } from "./pin.js";
 import { parsePinFile, toPinFile } from "./pinFile.js";
 import type { PinStore } from "./pinStore.js";
 
@@ -14,7 +14,7 @@ export interface ThemeInfo {
 
 /** A theme as saved in workspace state. Pins have the theme-file shape; `expanded` lists open card ids. */
 export interface StoredTheme extends ThemeInfo {
-  pins: SymbolPin[];
+  pins: Pin[];
   expanded: string[];
 }
 
@@ -26,7 +26,7 @@ export interface ThemesFile {
 
 interface Theme extends ThemeInfo {
   /** The theme's pins while it is not current; the current theme's pins live in the store. */
-  pins: SymbolPin[];
+  pins: Pin[];
   expanded: Set<string>;
 }
 

@@ -31,6 +31,35 @@ export interface SymbolPin {
   note?: string;
 }
 
+/** Where a selection pin's lines were: the innermost enclosing symbol, or the file, plus offsets from its first line. */
+export interface SelectionAnchor {
+  /** The enclosing symbol as a full chain of names, outermost first. Empty anchors to the file. */
+  container: string[];
+  /** Zero-based and inclusive, counted from the anchor's first line. */
+  startLine: number;
+  endLine: number;
+}
+
+/** Hashes of what a selection pin's lines were, never the code itself (decision D-7). */
+export interface SelectionHashes {
+  selection: string;
+  /** The nearest non-blank lines before and after the selection. */
+  before: string;
+  after: string;
+}
+
+/** A pin on a range of whole lines. Field names follow the format in docs/design.md. */
+export interface SelectionPin {
+  id: string;
+  type: "selection";
+  path: string;
+  anchor: SelectionAnchor;
+  hashes: SelectionHashes;
+  note?: string;
+}
+
+export type Pin = SymbolPin | SelectionPin;
+
 /** Longest note kept, in characters. */
 export const NOTE_MAX_LENGTH = 200;
 
@@ -46,16 +75,41 @@ export interface SymbolTarget {
   symbol: SymbolIdentity;
 }
 
+/** What is needed to pin a selection; the store assigns the id. */
+export interface SelectionTarget {
+  path: string;
+  anchor: SelectionAnchor;
+  hashes: SelectionHashes;
+}
+
+export type PinTarget = SymbolTarget | SelectionTarget;
+
+export const isSymbolTarget = (target: PinTarget): target is SymbolTarget => "symbol" in target;
+
+/** True when two targets pin the same thing: the same symbol, or the same lines with the same content. */
+export function isSamePin(a: PinTarget, b: PinTarget): boolean {
+  if (isSymbolTarget(a) || isSymbolTarget(b)) return isSameSymbol(a, b);
+  return (
+    a.path === b.path &&
+    sameNames(a.anchor.container, b.anchor.container) &&
+    a.anchor.startLine === b.anchor.startLine &&
+    a.anchor.endLine === b.anchor.endLine &&
+    a.hashes.selection === b.hashes.selection
+  );
+}
+
 /**
  * True when two targets point at the same symbol: same path, name, container chain and kind.
  * Kind counts here because it is what separates otherwise identical symbols (decision D-6).
  */
-export function isSameSymbol(a: SymbolTarget, b: SymbolTarget): boolean {
+export function isSameSymbol(a: PinTarget, b: PinTarget): boolean {
+  if (!isSymbolTarget(a) || !isSymbolTarget(b)) return false;
   return (
     a.path === b.path &&
     a.symbol.name === b.symbol.name &&
     a.symbol.kind === b.symbol.kind &&
-    a.symbol.container.length === b.symbol.container.length &&
-    a.symbol.container.every((name, i) => name === b.symbol.container[i])
+    sameNames(a.symbol.container, b.symbol.container)
   );
 }
+
+const sameNames = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((name, i) => name === b[i]);

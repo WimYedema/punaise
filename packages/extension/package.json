@@ -70,6 +70,11 @@
         "category": "Punaise"
       },
       {
+        "command": "punaise.pinSelection",
+        "title": "Pin Selection",
+        "category": "Punaise"
+      },
+      {
         "command": "punaise.copyPinsAsJson",
         "title": "Copy Pins as JSON",
         "category": "Punaise"
@@ -110,6 +115,15 @@
         "category": "Punaise"
       }
     ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "punaise.pinSelection",
+          "when": "editorHasSelection",
+          "group": "punaise"
+        }
+      ]
+    },
     "keybindings": [
       {
         "command": "punaise.pinCurrentSymbol",

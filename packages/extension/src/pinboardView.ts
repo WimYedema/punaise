@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
-import { PRODUCT_NAME, type PinStore, type SymbolPin, type ThemeInfo, type ThemeSet } from "@punaise/core";
+import { PRODUCT_NAME, type Pin, type PinStore, type ThemeInfo, type ThemeSet } from "@punaise/core";
 import { escapeHtml, openPin, renderCards, type RenderContext, type RenderedPins } from "./pinRenderer";
 import { CodeHighlighter, StyleClasses } from "./highlighter";
 
@@ -74,7 +74,7 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
     return this.updateCards((pin) => pin.path === path);
   }
 
-  private updateCards(which: (pin: SymbolPin) => boolean): Promise<void> {
+  private updateCards(which: (pin: Pin) => boolean): Promise<void> {
     return this.enqueue(async () => {
       if (!this.view?.visible) return; // a hidden view is re-rendered in full when shown again
       const cards = await renderCards(this.store.list().filter(which), this.context);
@@ -99,7 +99,8 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
   }
 
   private newContext(): RenderContext {
-    return { highlighter: this.highlighter, classes: new StyleClasses(), expanded: this.themes.expanded(), shown: new Map() };
+    const onMoved = (id: string, target: Parameters<PinStore["reanchor"]>[1]) => void this.store.reanchor(id, target);
+    return { highlighter: this.highlighter, classes: new StyleClasses(), expanded: this.themes.expanded(), shown: new Map(), onMoved };
   }
 
   private enqueue(task: () => Promise<void>): Promise<void> {
@@ -305,6 +306,7 @@ export function renderPinboardHtml(nonce: string, content: RenderedPins = { html
     .header::before { content: "▸"; color: var(--vscode-descriptionForeground); }
     details[open] .header::before { content: "▾"; }
     .unresolved .header::before { content: "!"; color: var(--vscode-errorForeground); }
+    .selection .header::before { content: "≡"; }
     .name { font-weight: 600; overflow-wrap: anywhere; }
     .kind, .path { color: var(--vscode-descriptionForeground); font-size: 0.9em; }
     .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -315,7 +317,7 @@ export function renderPinboardHtml(nonce: string, content: RenderedPins = { html
     .open:hover, .remove:hover, .link:hover { color: var(--vscode-textLink-activeForeground); }
     .pin.drop-before { box-shadow: 0 -3px 0 var(--vscode-focusBorder); }
     .pin.drop-after { box-shadow: 0 3px 0 var(--vscode-focusBorder); }
-    .unresolved > .header:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+    .unresolved > .header:focus-visible, .selection > .header:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
     .open:focus-visible, .remove:focus-visible, .link:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
     kbd { font-family: var(--vscode-editor-font-family); padding: 0 3px; border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); border-radius: 3px; }
     .code { margin: 0; padding: 4px 6px; overflow-x: auto; white-space: pre; tab-size: 4; line-height: 1.4;

@@ -1,8 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { PinStore, parsePinFile, parsePins, serializePins, toPinFile, type SymbolPin } from "../src/index.js";
+import { PinStore, parsePinFile, parsePins, serializePins, toPinFile, type Pin, type SymbolPin } from "../src/index.js";
 
-function samplePins(): readonly SymbolPin[] {
+function samplePins(): readonly Pin[] {
   const store = new PinStore();
   store.add({ path: "src/services/simulation.ts", symbol: { name: "run", kind: "method", container: ["SimulationService"], fingerprint: "9c1e4b2a" } });
   store.add({ path: "src/api/simulation.py", symbol: { name: "simulate", kind: "function", container: [] } });
@@ -21,7 +21,7 @@ describe("pin file format", () => {
   });
 
   test("stores identity only, never code or other derived data", () => {
-    const [pin] = samplePins();
+    const pin = samplePins()[0] as SymbolPin | undefined;
     assert.ok(pin);
     const withExtras = { ...pin, code: "run() { secret(); }", symbol: { ...pin.symbol, signature: "run(): number" } } as SymbolPin;
     const stored = JSON.stringify(toPinFile([withExtras]));

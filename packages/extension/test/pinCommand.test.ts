@@ -45,7 +45,7 @@ suite("Pin Current Symbol", () => {
     await placeCursor("sample.ts", "return localHelper()");
     const outcome = await pin();
     assert.ok("result" in outcome && outcome.kind === "pinned");
-    assert.deepEqual(outcome.result.pin.symbol, { name: "localFunction", kind: "function", container: ["SimulationService", "run"] });
+    assert.deepEqual(outcome.result.pin.type === "symbol" && outcome.result.pin.symbol, { name: "localFunction", kind: "function", container: ["SimulationService", "run"] });
   });
 
   test("reports when the cursor is not inside a symbol", async () => {

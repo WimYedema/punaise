@@ -42,7 +42,8 @@ export function symbolChainAtPosition(symbols: readonly SymbolNode[], position: 
   }
 }
 
-function isPinnable(node: SymbolNode, parent: SymbolNode | undefined): boolean {
+/** False for parameters and locals: variables and constants directly inside a function or method. */
+export function isPinnable(node: SymbolNode, parent: SymbolNode | undefined): boolean {
   return !(parent && CALLABLE_KINDS.includes(parent.kind) && VALUE_KINDS.includes(node.kind));
 }
 
@@ -75,7 +76,7 @@ export function findSymbol(symbols: readonly SymbolNode[], identity: SymbolIdent
 }
 
 /** Like `findSymbol`, but returns the symbol's ancestors too, outermost first, ending with the symbol. */
-export function findSymbolPath(symbols: readonly SymbolNode[], identity: SymbolIdentity): SymbolNode[] | undefined {
+export function findSymbolPath(symbols: readonly SymbolNode[], identity: Pick<SymbolIdentity, "name" | "container"> & { kind?: SymbolKind }): SymbolNode[] | undefined {
   let level: SymbolNode[][] = symbols.map((node) => [node]);
   for (const name of identity.container) {
     level = level.filter((path) => path.at(-1)?.name === name).flatMap((path) => path.at(-1)?.children.map((child) => [...path, child]) ?? []);
