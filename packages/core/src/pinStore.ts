@@ -11,15 +11,24 @@ export class PinStore {
   private pins: SymbolPin[] = [];
   private readonly listeners = new Set<() => void>();
 
-  /** Calls `listener` after every change made by `add` or `remove`; returns an unsubscribe function. */
+  /** Calls `listener` after every change; returns an unsubscribe function. */
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
-  /** Replaces all pins with previously saved ones, keeping their ids and order. Does not notify. */
+  /** Replaces all pins with previously saved ones, keeping their ids and order. */
   restore(pins: readonly SymbolPin[]): void {
     this.pins = pins.map((pin) => ({ ...pin, symbol: { ...pin.symbol, container: [...pin.symbol.container] } }));
+    this.changed();
+  }
+
+  /** Removes every pin and returns them, in order, so the caller can offer undo. */
+  clear(): SymbolPin[] {
+    const removed = this.pins;
+    this.pins = [];
+    if (removed.length > 0) this.changed();
+    return removed;
   }
 
   add(target: SymbolTarget): AddResult {

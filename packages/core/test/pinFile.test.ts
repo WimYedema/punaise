@@ -86,6 +86,17 @@ describe("PinStore persistence hooks", () => {
     assert.equal(changes, 2);
   });
 
+  test("clear removes every pin, returns them in order and notifies once", () => {
+    const store = new PinStore();
+    store.restore(samplePins());
+    let changes = 0;
+    store.onChange(() => changes++);
+    assert.deepEqual(store.clear().map((pin) => pin.id), ["simulation-service-run", "simulate"]);
+    assert.deepEqual(store.list(), []);
+    assert.deepEqual(store.clear(), [], "clearing an empty set");
+    assert.equal(changes, 1);
+  });
+
   test("restore brings back pins with their ids and order", () => {
     const pins = samplePins();
     const store = new PinStore();

@@ -229,7 +229,7 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
 
 ### PUN-028 Clear all pins
 
-- **Status:** doing · **Owner:** agent · **Tier:** standard · **Estimate:** XS · **Depends on:** PUN-011
+- **Status:** done · **Owner:** agent · **Tier:** standard · **Estimate:** XS · **Depends on:** PUN-011
 - **Description:** A **Clear all** action in the panel (next to the strip, shown only when there are pins) and a **Punaise: Clear All Pins** command remove every pin at once. There is no confirmation dialog; instead a notification says "Cleared N pins" with an **Undo** button that restores them with their ids and order. The cleared set is persisted like any other change.
 - **Acceptance criteria:**
   - Clear all empties the panel, which then shows the empty state.

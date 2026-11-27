@@ -83,6 +83,11 @@
         "command": "punaise.importPins",
         "title": "Import Pins…",
         "category": "Punaise"
+      },
+      {
+        "command": "punaise.clearPins",
+        "title": "Clear All Pins",
+        "category": "Punaise"
       }
     ],
     "keybindings": [

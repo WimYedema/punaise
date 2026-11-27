@@ -24,6 +24,25 @@ export function defaultKeybinding(manifest: Manifest, platform: string): string 
   return key?.split("+").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("+");
 }
 
+/**
+ * Punaise: Clear All Pins. Removes every pin and offers Undo, which puts them back in order and
+ * keeps anything pinned since after them. `ask` shows the notification and `changed` refreshes the view.
+ */
+export async function clearAllPins(
+  store: PinStore,
+  changed: () => void,
+  ask: (message: string, action: string) => Thenable<string | undefined> = (message, action) => vscode.window.showInformationMessage(message, action),
+): Promise<void> {
+  const removed = store.clear();
+  if (removed.length === 0) return;
+  changed();
+  if ((await ask(`Punaise: cleared ${removed.length} pin${removed.length === 1 ? "" : "s"}.`, "Undo")) !== "Undo") return;
+  const since = store.list();
+  store.restore(removed);
+  for (const pin of since) store.add({ path: pin.path, symbol: pin.symbol });
+  changed();
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   const secondary = supportsSecondarySidebar(vscode.version);
   if (!secondary) {
@@ -33,6 +52,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const problem = restorePins(store, context.workspaceState);
   if (problem) void vscode.window.showWarningMessage(`Punaise: the saved pins could not be restored. ${problem}`);
   const provider = new PinboardViewProvider(store, {
+    onClearAll: () => void vscode.commands.executeCommand("punaise.clearPins"),
     onPinCandidate: (index) => {
       const result = strip.pin(index);
       if (result) void afterPin({ kind: result.added ? "pinned" : "alreadyPinned", result });
@@ -55,6 +75,12 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     strip,
     savePinsOnChange(store, context.workspaceState),
+    vscode.commands.registerCommand("punaise.clearPins", () =>
+      clearAllPins(store, () => {
+        provider.setStrip(strip.html());
+        void provider.refresh();
+      }),
+    ),
     vscode.commands.registerCommand("punaise.copyPinsAsJson", () => copyPinsAsJson(store)),
     vscode.commands.registerCommand("punaise.exportPins", () => exportPinsToFile(store)),
     vscode.commands.registerCommand("punaise.importPins", async () => {

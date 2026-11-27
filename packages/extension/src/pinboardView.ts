@@ -6,6 +6,8 @@ import { CodeHighlighter, StyleClasses } from "./highlighter";
 
 export interface PinboardOptions {
   onPinCandidate?: (index: number) => void;
+  /** Runs when the panel's Clear all link is clicked. */
+  onClearAll?: () => void;
   /** Runs after a pin is removed from the panel. */
   onRemoved?: () => void;
   /** The pin command's default keybinding, for the empty-state hint. */
@@ -100,6 +102,7 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
   private onMessage(message: unknown): void {
     const m = message as { type?: unknown; id?: unknown; open?: unknown; index?: unknown };
     if (m?.type === "pinCandidate" && typeof m.index === "number") return this.options.onPinCandidate?.(m.index);
+    if (m?.type === "clearAll") return this.options.onClearAll?.();
     if (m?.type === "dismissHint") {
       void this.options.state?.update(HINT_DISMISSED, true).then(() => this.refresh());
       return;
@@ -133,7 +136,7 @@ document.addEventListener("toggle", (event) => {
   if (card instanceof HTMLDetailsElement && card.dataset.id) vscode.postMessage({ type: "toggle", id: card.dataset.id, open: card.open });
 }, true);
 document.addEventListener("click", (event) => {
-  const button = event.target instanceof Element && event.target.closest("button[data-candidate], button[data-open], button[data-remove], button[data-dismiss]");
+  const button = event.target instanceof Element && event.target.closest("button[data-candidate], button[data-open], button[data-remove], button[data-action], button[data-dismiss]");
   if (!button) return;
   event.preventDefault(); // buttons in a card header must not toggle the card
   event.stopPropagation();
@@ -141,6 +144,7 @@ document.addEventListener("click", (event) => {
   if (data.candidate !== undefined) vscode.postMessage({ type: "pinCandidate", index: Number(data.candidate) });
   else if (data.open) vscode.postMessage({ type: "open", id: data.open });
   else if (data.remove) vscode.postMessage({ type: "remove", id: data.remove });
+  else if (data.action) vscode.postMessage({ type: data.action });
   else vscode.postMessage({ type: "dismissHint" });
 }, true);
 addEventListener("message", (event) => {
@@ -160,7 +164,8 @@ export function renderPinboardHtml(nonce: string, content: RenderedPins = { html
     ? `<p class="empty">Put the cursor in a function or class and click it above, or press <kbd>${keybinding}</kbd>.
   <button class="link" data-dismiss="hint">Don't show again</button></p>`
     : "<p>No pins yet.</p>";
-  const body = content.html || hint;
+  const body = content.html ? `<div class="toolbar"><button class="link" data-action="clearAll">Clear all</button></div>
+  ${content.html}` : hint;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -195,6 +200,7 @@ export function renderPinboardHtml(nonce: string, content: RenderedPins = { html
     details[open] .signature { display: none; }
     .body { max-height: 20em; overflow: auto; }
     .note { margin: 0; padding: 4px 6px; color: var(--vscode-errorForeground); }
+    .toolbar { display: flex; justify-content: flex-end; margin: -6px 0 4px; font-size: 0.9em; }
     .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 1.6em; margin: 0 0 8px; }
     .strip .hint { color: var(--vscode-descriptionForeground); font-size: 0.9em; }
     .chip { padding: 1px 8px; border: 1px solid transparent; border-radius: 10px; font: inherit; font-size: 0.9em; cursor: pointer;

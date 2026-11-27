@@ -1,6 +1,7 @@
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
-import { defaultKeybinding, supportsSecondarySidebar } from "../src/extension";
+import { PinStore } from "@punaise/core";
+import { clearAllPins, defaultKeybinding, supportsSecondarySidebar } from "../src/extension";
 import { renderPinboardHtml } from "../src/pinboardView";
 
 suite("Punaise extension", () => {
@@ -34,6 +35,38 @@ suite("Punaise extension", () => {
     assert.doesNotMatch(renderPinboardHtml("n", undefined, "", undefined), /<kbd>/);
     assert.match(renderPinboardHtml("n", undefined, "", undefined), /No pins yet/);
     assert.doesNotMatch(renderPinboardHtml("n", { html: "<details></details>", css: "" }, "", "Alt+P"), /<kbd>|No pins yet/);
+  });
+
+  test("Clear all removes every pin; Undo brings them back in order and keeps pins added since", async () => {
+    const store = new PinStore();
+    store.add({ path: "sample.ts", symbol: { name: "run", kind: "method", container: ["SimulationService"] } });
+    store.add({ path: "sample.ts", symbol: { name: "parse", kind: "function", container: [] } });
+    const before = store.list();
+    let refreshes = 0;
+    let undo: (choice: string | undefined) => void = () => undefined;
+    const done = clearAllPins(store, () => refreshes++, () => new Promise((resolve) => (undo = resolve)));
+    assert.deepEqual(store.list(), []);
+    store.add({ path: "sample.ts", symbol: { name: "parse", kind: "function", container: [] } });
+    store.add({ path: "sample.ts", symbol: { name: "format", kind: "function", container: ["Utils"] } });
+    undo("Undo");
+    await done;
+    assert.deepEqual(store.list().map((pin) => pin.id), [...before.map((pin) => pin.id), "utils-format"]);
+    assert.equal(refreshes, 2);
+  });
+
+  test("Clear all stays cleared when the notification is dismissed, and does nothing when empty", async () => {
+    const store = new PinStore();
+    store.add({ path: "sample.ts", symbol: { name: "run", kind: "method", container: ["SimulationService"] } });
+    await clearAllPins(store, () => undefined, async () => undefined);
+    assert.deepEqual(store.list(), []);
+    let asked = false;
+    await clearAllPins(store, () => undefined, async () => ((asked = true), undefined));
+    assert.equal(asked, false, "no notification for an empty set");
+  });
+
+  test("the Clear all link appears only when there are pins", () => {
+    assert.doesNotMatch(renderPinboardHtml("n", undefined, "", "Alt+P"), /data-action="clearAll"/);
+    assert.match(renderPinboardHtml("n", { html: "<details></details>", css: "" }), /<button class="link" data-action="clearAll">Clear all<\/button>/);
   });
 
   test("webview HTML has a strict CSP and only nonce-tagged inline script", () => {
