@@ -93,7 +93,17 @@ suite("Live pins", () => {
     await replace("live.ts", "run(id: string)", "runRenamed(id: string)");
     const renamed = await renderCards(pins, ctx);
     assert.match(renamed[0]?.html ?? "", /class="pin unresolved" data-id="service-run"/);
+    const doc = await document("live.ts");
+    const undone = new Promise<void>((resolve) => {
+      const listener = vscode.workspace.onDidChangeTextDocument((event) => {
+        if (event.document === doc && !doc.getText().includes("runRenamed")) {
+          listener.dispose();
+          resolve();
+        }
+      });
+    });
     await vscode.commands.executeCommand("undo");
+    if (doc.getText().includes("runRenamed")) await undone;
     const restored = await renderCards(pins, ctx);
     assert.match(restored[0]?.html ?? "", /<details class="pin" data-id="service-run"/);
   });

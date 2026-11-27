@@ -386,8 +386,8 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
   - Dismissed tips do not come back; Don't show tips hides all of them after a restart.
 - **Out of scope:** tips anywhere outside the panel, onboarding walkthroughs.
 
-### PUN-031 Fix the flaky rename-and-undo live pins test
+### PUN-032 Fix the flaky rename-and-undo live pins test
 
-- *Not ready: found while doing PUN-013.*
-- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** XS · **Depends on:** —
+- **Status:** done · **Owner:** agent · **Tier:** standard · **Estimate:** XS · **Depends on:** —
 - **Description:** "renaming shows the pin as not found; undo resolves it again" in `livePins.test.ts` failed once in four runs: it runs the global `undo` command and re-renders without waiting for the edit to apply, so the second render can find nothing changed. Wait for the document change (or undo with an explicit edit) before rendering.
+- **Note:** Renumbered from a duplicate PUN-031. The test now waits for the undo to reach the document before rendering again.
