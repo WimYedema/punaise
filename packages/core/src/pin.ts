@@ -1,9 +1,12 @@
 /** Symbol kinds as language servers report them, in lowerCamelCase (LSP `SymbolKind` names). */
-export type SymbolKind =
-  | "file" | "module" | "namespace" | "package" | "class" | "method" | "property" | "field"
-  | "constructor" | "enum" | "interface" | "function" | "variable" | "constant" | "string"
-  | "number" | "boolean" | "array" | "object" | "key" | "null" | "enumMember" | "struct"
-  | "event" | "operator" | "typeParameter";
+export const SYMBOL_KINDS = [
+  "file", "module", "namespace", "package", "class", "method", "property", "field",
+  "constructor", "enum", "interface", "function", "variable", "constant", "string",
+  "number", "boolean", "array", "object", "key", "null", "enumMember", "struct",
+  "event", "operator", "typeParameter",
+] as const;
+
+export type SymbolKind = (typeof SYMBOL_KINDS)[number];
 
 /** How a symbol is found again: by name and enclosing symbols, never by position. */
 export interface SymbolIdentity {

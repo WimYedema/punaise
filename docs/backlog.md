@@ -204,13 +204,28 @@ Goal: an in-memory pinboard with live, theme-matched code in the right-hand side
 
 - *Not ready.* The extension's `tsc` output folder (`packages/extension/out/`) is never cleaned, so compiled tests for deleted files (for example after switching branches) still run and can fail. Found during PUN-002.
 
-## Phase 1: Personal MVP (not ready)
+## Phase 1: Personal MVP
 
 Phase 1 ships as version `0.2.x` (see [versions](#versions)). These items are placeholders with rough estimates and no tier yet. The Phase 0 gate passed on 2026-11-27, and the order below reflects its [findings](validation/phase-0.md). Agents must not start them until a human marks them ready.
 
+### PUN-011 Persist pins per workspace, with JSON export and import
+
+- **Status:** done · **Owner:** agent · **Tier:** strong · **Estimate:** M · **Depends on:** PUN-010
+- **Description:** Pins survive restarts: after each change the pin set (ids, order, path and symbol identity, never code) is saved to the workspace's `workspaceState` and restored on activation. Pins whose files changed meanwhile resolve as usual. Export uses the same JSON shape as a theme file in [design.md](design.md#example-theme) (`version: 1` and a `pins` array), checked in `packages/core`; unknown fields are ignored, and invalid input gets a specific message and changes nothing. New commands: **Punaise: Copy Pins as JSON** (clipboard, for Journey 4's quick sharing), **Punaise: Export Pins to File…**, and **Punaise: Import Pins…** (from the clipboard or a file), which adds pins after the existing ones and skips duplicates.
+- **Acceptance criteria:**
+  - After reloading the window the pins and their order are back, in that workspace only; another workspace keeps its own set.
+  - What is stored contains no code (checked by a test).
+  - Copy as JSON, then Import in another workspace, reproduces the pins; importing twice adds no duplicates.
+  - Invalid JSON or an unknown `version` gives a specific message and leaves the pins unchanged.
+  - The format code has unit tests in core; integration tests cover restore and the export/import round trip.
+  - The version becomes 0.2.0 (first Phase 1 item).
+- **Out of scope:** themes and `.punaise/` files (PUN-012, Phase 2), notes (PUN-016), remembering expanded cards, multi-root disambiguation of same-named files, sync across machines.
+- **Note:** Restore is tested by saving to and restoring from a memento; a real window reload was not automated. Pins of other types in an imported file (Markdown, notes) are skipped and counted. Also fixed a race in the PUN-022 strip that made its test flaky (separate commit).
+
+The remaining items are placeholders:
+
 | ID | Item | Rough size | Notes |
 | --- | --- | --- | --- |
-| PUN-011 | Persist pins in `workspaceState`, plus JSON export and import | M | Export also covers sharing by clipboard (Journey 4) |
 | PUN-028 | Clear all pins: one action in the panel and a command, undoable | XS | From Phase 0 validation: cleaning up a temporary set |
 | PUN-016 | Pin notes: one short line per pin | S | D-1 and D-5 decided: optional plain text, nothing requires one |
 | PUN-029 | Copy pins as context: Markdown on the clipboard with each pin's path, container chain, note and code, for pasting into an agent | S | From Phase 0 validation; an early slice of Phase 2's Copy Theme as Context |

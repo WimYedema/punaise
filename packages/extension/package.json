@@ -2,7 +2,7 @@
   "name": "punaise",
   "displayName": "Punaise",
   "description": "Keep the code you are reasoning about in view.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "publisher": "ienfald",
   "preview": true,
@@ -67,6 +67,21 @@
       {
         "command": "punaise.pinCurrentSymbol",
         "title": "Pin Current Symbol",
+        "category": "Punaise"
+      },
+      {
+        "command": "punaise.copyPinsAsJson",
+        "title": "Copy Pins as JSON",
+        "category": "Punaise"
+      },
+      {
+        "command": "punaise.exportPins",
+        "title": "Export Pins to File…",
+        "category": "Punaise"
+      },
+      {
+        "command": "punaise.importPins",
+        "title": "Import Pins…",
         "category": "Punaise"
       }
     ],

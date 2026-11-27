@@ -4,6 +4,8 @@ import { PinboardViewProvider } from "./pinboardView";
 import { pinCurrentSymbol, showOutcome, type PinOutcome } from "./pinCommand";
 import { CandidateStrip } from "./candidateStrip";
 import { PinnedFileWatcher } from "./pinnedFileWatcher";
+import { restorePins, savePinsOnChange } from "./pinPersistence";
+import { copyPinsAsJson, exportPinsToFile, importPins } from "./pinTransfer";
 
 /** Secondary side bar view containers arrived in VS Code 1.106. */
 export function supportsSecondarySidebar(version: string): boolean {
@@ -28,6 +30,8 @@ export function activate(context: vscode.ExtensionContext): void {
     void vscode.commands.executeCommand("setContext", "punaise.noSecondarySidebar", true);
   }
   const store = new PinStore();
+  const problem = restorePins(store, context.workspaceState);
+  if (problem) void vscode.window.showWarningMessage(`Punaise: the saved pins could not be restored. ${problem}`);
   const provider = new PinboardViewProvider(store, {
     onPinCandidate: (index) => {
       const result = strip.pin(index);
@@ -50,6 +54,17 @@ export function activate(context: vscode.ExtensionContext): void {
   }
   context.subscriptions.push(
     strip,
+    savePinsOnChange(store, context.workspaceState),
+    vscode.commands.registerCommand("punaise.copyPinsAsJson", () => copyPinsAsJson(store)),
+    vscode.commands.registerCommand("punaise.exportPins", () => exportPinsToFile(store)),
+    vscode.commands.registerCommand("punaise.importPins", async () => {
+      const result = await importPins(store);
+      if (result) {
+        provider.setStrip(strip.html());
+        await provider.refresh();
+      }
+      return result;
+    }),
     vscode.commands.registerCommand("punaise.pinCurrentSymbol", async () => {
       const outcome = await pinCurrentSymbol(store);
       await afterPin(outcome);

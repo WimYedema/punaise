@@ -9,6 +9,18 @@ export interface AddResult {
 /** In-memory, ordered list of symbol pins. New pins go to the end. */
 export class PinStore {
   private pins: SymbolPin[] = [];
+  private readonly listeners = new Set<() => void>();
+
+  /** Calls `listener` after every change made by `add` or `remove`; returns an unsubscribe function. */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Replaces all pins with previously saved ones, keeping their ids and order. Does not notify. */
+  restore(pins: readonly SymbolPin[]): void {
+    this.pins = pins.map((pin) => ({ ...pin, symbol: { ...pin.symbol, container: [...pin.symbol.container] } }));
+  }
 
   add(target: SymbolTarget): AddResult {
     const existing = this.pins.find((pin) => isSameSymbol(pin, target));
@@ -20,6 +32,7 @@ export class PinStore {
       symbol: { ...target.symbol, container: [...target.symbol.container] },
     };
     this.pins.push(pin);
+    this.changed();
     return { pin, added: true };
   }
 
@@ -28,12 +41,17 @@ export class PinStore {
     const index = this.pins.findIndex((pin) => pin.id === id);
     if (index === -1) return false;
     this.pins.splice(index, 1);
+    this.changed();
     return true;
   }
 
   /** The pins in display order. The returned array is a copy. */
   list(): readonly SymbolPin[] {
     return [...this.pins];
+  }
+
+  private changed(): void {
+    for (const listener of this.listeners) listener();
   }
 
   private uniqueId(base: string): string {
