@@ -88,6 +88,26 @@
         "command": "punaise.clearPins",
         "title": "Clear All Pins",
         "category": "Punaise"
+      },
+      {
+        "command": "punaise.switchTheme",
+        "title": "Switch Theme…",
+        "category": "Punaise"
+      },
+      {
+        "command": "punaise.newTheme",
+        "title": "New Theme…",
+        "category": "Punaise"
+      },
+      {
+        "command": "punaise.renameTheme",
+        "title": "Rename Theme…",
+        "category": "Punaise"
+      },
+      {
+        "command": "punaise.deleteTheme",
+        "title": "Delete Theme",
+        "category": "Punaise"
       }
     ],
     "keybindings": [

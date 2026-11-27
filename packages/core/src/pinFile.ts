@@ -1,17 +1,25 @@
 import { SYMBOL_KINDS, normalizeNote, type SymbolIdentity, type SymbolKind, type SymbolPin } from "./pin.js";
 
 /** The stored and exported form of a pin set: the same shape as a theme file in docs/design.md. */
-export interface PinFile {
+export interface PinFile extends ThemeLabel {
   version: 1;
   pins: SymbolPin[];
 }
 
-export type ParseResult = { ok: true; pins: SymbolPin[]; skipped: number } | { ok: false; error: string };
+/** The name and description a theme is exported with. Both are optional in a file. */
+export interface ThemeLabel {
+  name?: string;
+  description?: string;
+}
+
+export type ParseResult = ({ ok: true; pins: SymbolPin[]; skipped: number } & ThemeLabel) | { ok: false; error: string };
 
 /** Builds the file form, copying only identity fields, so nothing derived (such as code) is ever stored. */
-export function toPinFile(pins: readonly SymbolPin[]): PinFile {
+export function toPinFile(pins: readonly SymbolPin[], label: ThemeLabel = {}): PinFile {
   return {
     version: 1,
+    ...(label.name !== undefined && { name: label.name }),
+    ...(label.description !== undefined && { description: label.description }),
     pins: pins.map((pin) => {
       const { name, kind, container, fingerprint } = pin.symbol;
       const symbol: SymbolIdentity = { name, kind, container: [...container] };
@@ -24,8 +32,8 @@ export function toPinFile(pins: readonly SymbolPin[]): PinFile {
   };
 }
 
-export function serializePins(pins: readonly SymbolPin[]): string {
-  return JSON.stringify(toPinFile(pins), null, 2) + "\n";
+export function serializePins(pins: readonly SymbolPin[], label?: ThemeLabel): string {
+  return JSON.stringify(toPinFile(pins, label), null, 2) + "\n";
 }
 
 /** Parses exported JSON text. See `parsePinFile` for what is accepted. */
@@ -59,7 +67,10 @@ export function parsePinFile(value: unknown): ParseResult {
     if (typeof pin === "string") return { ok: false, error: `Pin ${index + 1}: ${pin}` };
     pins.push(pin);
   }
-  return { ok: true, pins, skipped };
+  const result: Extract<ParseResult, { ok: true }> = { ok: true, pins, skipped };
+  if (typeof value.name === "string" && value.name.trim() !== "") result.name = value.name.trim();
+  if (typeof value.description === "string" && value.description.trim() !== "") result.description = value.description.trim();
+  return result;
 }
 
 /** A valid symbol pin, or a description of what is wrong with it. */

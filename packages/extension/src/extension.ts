@@ -1,11 +1,12 @@
 import * as vscode from "vscode";
-import { PinStore } from "@punaise/core";
+import { PinStore, ThemeSet } from "@punaise/core";
 import { PinboardViewProvider } from "./pinboardView";
 import { pinCurrentSymbol, showOutcome, type PinOutcome } from "./pinCommand";
 import { CandidateStrip } from "./candidateStrip";
 import { PinnedFileWatcher } from "./pinnedFileWatcher";
-import { restorePins, savePinsOnChange } from "./pinPersistence";
+import { restoreThemes, saveThemesOnChange } from "./pinPersistence";
 import { copyPinsAsJson, exportPinsToFile, importPins } from "./pinTransfer";
+import { deleteTheme, newTheme, pickTheme, renameTheme } from "./themeCommands";
 
 /** Secondary side bar view containers arrived in VS Code 1.106. */
 export function supportsSecondarySidebar(version: string): boolean {
@@ -49,10 +50,12 @@ export function activate(context: vscode.ExtensionContext): void {
     void vscode.commands.executeCommand("setContext", "punaise.noSecondarySidebar", true);
   }
   const store = new PinStore();
-  const problem = restorePins(store, context.workspaceState);
+  const themes = new ThemeSet(store);
+  const problem = restoreThemes(themes, context.workspaceState);
   if (problem) void vscode.window.showWarningMessage(`Punaise: the saved pins could not be restored. ${problem}`);
-  const provider = new PinboardViewProvider(store, {
+  const provider = new PinboardViewProvider(themes, {
     onClearAll: () => void vscode.commands.executeCommand("punaise.clearPins"),
+    onPickTheme: () => void vscode.commands.executeCommand("punaise.switchTheme"),
     onPinCandidate: (index) => {
       const result = strip.pin(index);
       if (result) void afterPin({ kind: result.added ? "pinned" : "alreadyPinned", result });
@@ -69,22 +72,31 @@ export function activate(context: vscode.ExtensionContext): void {
     await provider.refresh();
     await provider.reveal(secondary ? "punaise.pinboard" : "punaise.pinboardFallback");
   };
+  const changed = () => {
+    provider.setStrip(strip.html());
+    void provider.refresh();
+  };
   for (const viewId of ["punaise.pinboard", "punaise.pinboardFallback"]) {
     context.subscriptions.push(vscode.window.registerWebviewViewProvider(viewId, provider));
   }
   context.subscriptions.push(
     strip,
-    savePinsOnChange(store, context.workspaceState),
-    vscode.commands.registerCommand("punaise.clearPins", () =>
-      clearAllPins(store, () => {
-        provider.setStrip(strip.html());
-        void provider.refresh();
-      }),
-    ),
-    vscode.commands.registerCommand("punaise.copyPinsAsJson", () => copyPinsAsJson(store)),
-    vscode.commands.registerCommand("punaise.exportPins", () => exportPinsToFile(store)),
+    saveThemesOnChange(themes, context.workspaceState),
+    vscode.commands.registerCommand("punaise.clearPins", () => {
+      const cleared = themes.current().id;
+      // Undo only puts pins back into the theme they were cleared from.
+      const ask = async (message: string, action: string) =>
+        (await vscode.window.showInformationMessage(message, action)) === action && themes.current().id === cleared ? action : undefined;
+      return clearAllPins(store, changed, ask);
+    }),
+    vscode.commands.registerCommand("punaise.switchTheme", () => pickTheme(themes, changed)),
+    vscode.commands.registerCommand("punaise.newTheme", () => newTheme(themes, changed)),
+    vscode.commands.registerCommand("punaise.renameTheme", () => renameTheme(themes, changed)),
+    vscode.commands.registerCommand("punaise.deleteTheme", () => deleteTheme(themes, changed)),
+    vscode.commands.registerCommand("punaise.copyPinsAsJson", () => copyPinsAsJson(themes)),
+    vscode.commands.registerCommand("punaise.exportPins", () => exportPinsToFile(themes)),
     vscode.commands.registerCommand("punaise.importPins", async () => {
-      const result = await importPins(store);
+      const result = await importPins(themes);
       if (result) {
         provider.setStrip(strip.html());
         await provider.refresh();

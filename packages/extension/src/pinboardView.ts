@@ -1,13 +1,15 @@
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
-import { PRODUCT_NAME, type PinStore, type SymbolPin } from "@punaise/core";
-import { openPin, renderCards, type RenderContext, type RenderedPins } from "./pinRenderer";
+import { PRODUCT_NAME, type PinStore, type SymbolPin, type ThemeInfo, type ThemeSet } from "@punaise/core";
+import { escapeHtml, openPin, renderCards, type RenderContext, type RenderedPins } from "./pinRenderer";
 import { CodeHighlighter, StyleClasses } from "./highlighter";
 
 export interface PinboardOptions {
   onPinCandidate?: (index: number) => void;
   /** Runs when the panel's Clear all link is clicked. */
   onClearAll?: () => void;
+  /** Runs when the theme name in the header is clicked. */
+  onPickTheme?: () => void;
   /** Runs after a pin is removed from the panel. */
   onRemoved?: () => void;
   /** The pin command's default keybinding, for the empty-state hint. */
@@ -21,17 +23,20 @@ const HINT_DISMISSED = "punaise.emptyHintDismissed";
 /** Renders the pinboard. The webview only displays what the host gives it. */
 export class PinboardViewProvider implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
-  private readonly expanded = new Set<string>();
+  private readonly store: PinStore;
   private readonly highlighter = new CodeHighlighter();
-  private context = this.newContext();
+  private context: RenderContext;
   /** Renders run one at a time, so results never arrive out of order. */
   private queue: Promise<void> = Promise.resolve();
   private strip = "";
 
   constructor(
-    private readonly store: PinStore,
+    private readonly themes: ThemeSet,
     private readonly options: PinboardOptions = {},
-  ) {}
+  ) {
+    this.store = themes.pins;
+    this.context = this.newContext();
+  }
 
   /** Replaces the candidate strip (PUN-022) without touching the cards. */
   setStrip(html: string): void {
@@ -60,7 +65,7 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
       const cards = await renderCards(this.store.list(), this.context);
       const content = { html: cards.map((card) => card.html).join("\n"), css: this.context.classes.css() };
       const hint = this.options.state?.get<boolean>(HINT_DISMISSED) ? undefined : this.options.keybinding;
-      if (this.view) this.view.webview.html = renderPinboardHtml(randomBytes(16).toString("base64"), content, this.strip, hint);
+      if (this.view) this.view.webview.html = renderPinboardHtml(randomBytes(16).toString("base64"), content, this.strip, hint, this.themes.current());
     });
   }
 
@@ -94,7 +99,7 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
   }
 
   private newContext(): RenderContext {
-    return { highlighter: this.highlighter, classes: new StyleClasses(), expanded: this.expanded, shown: new Map() };
+    return { highlighter: this.highlighter, classes: new StyleClasses(), expanded: this.themes.expanded(), shown: new Map() };
   }
 
   private enqueue(task: () => Promise<void>): Promise<void> {
@@ -107,14 +112,14 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
     const m = message as { type?: unknown; id?: unknown; open?: unknown; index?: unknown; text?: unknown };
     if (m?.type === "pinCandidate" && typeof m.index === "number") return this.options.onPinCandidate?.(m.index);
     if (m?.type === "clearAll") return this.options.onClearAll?.();
+    if (m?.type === "pickTheme") return this.options.onPickTheme?.();
     if (m?.type === "dismissHint") {
       void this.options.state?.update(HINT_DISMISSED, true).then(() => this.refresh());
       return;
     }
     if (typeof m?.id !== "string") return;
     if (m.type === "toggle") {
-      if (m.open === true) this.expanded.add(m.id);
-      else this.expanded.delete(m.id);
+      this.themes.setExpanded(m.id, m.open === true);
     } else if (m.type === "open") {
       const pin = this.store.list().find((p) => p.id === m.id);
       if (pin) void openPin(pin);
@@ -122,7 +127,7 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
       this.context.shown.delete(m.id); // re-send the card even when the note did not change, to end editing
       void this.updateCards((pin) => pin.id === m.id);
     } else if (m.type === "remove" && this.store.remove(m.id)) {
-      this.expanded.delete(m.id);
+      this.themes.setExpanded(m.id, false);
       this.options.onRemoved?.();
       void this.refresh();
     }
@@ -214,7 +219,7 @@ addEventListener("message", (event) => {
 });`;
 
 /** Strict CSP: only nonce-tagged style and script, no other sources, no network. */
-export function renderPinboardHtml(nonce: string, content: RenderedPins = { html: "", css: "" }, strip = "", keybinding?: string): string {
+export function renderPinboardHtml(nonce: string, content: RenderedPins = { html: "", css: "" }, strip = "", keybinding?: string, theme?: ThemeInfo): string {
   const csp = `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';`;
   const hint = keybinding
     ? `<p class="empty">Put the cursor in a function or class and click it above, or press <kbd>${keybinding}</kbd>.
@@ -231,6 +236,8 @@ export function renderPinboardHtml(nonce: string, content: RenderedPins = { html
   <style nonce="${nonce}">
     body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 0 8px; }
     h1 { font-size: 1.1em; font-weight: 600; }
+    h1 .link { font-weight: inherit; color: var(--vscode-foreground); }
+    .description { margin: -6px 0 8px; font-size: 0.9em; overflow-wrap: anywhere; }
     p { color: var(--vscode-descriptionForeground); }
     .pin { margin: 0 0 6px; border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); border-radius: 4px;
       background: var(--vscode-editor-background); overflow: hidden; }
@@ -279,10 +286,18 @@ export function renderPinboardHtml(nonce: string, content: RenderedPins = { html
   <style nonce="${nonce}" id="tokens">${content.css}</style>
 </head>
 <body>
-  <h1>${PRODUCT_NAME}</h1>
+  ${renderHeader(theme)}
   <div id="strip" class="strip">${strip}</div>
   ${body}
   <script nonce="${nonce}">${SCRIPT}</script>
 </body>
 </html>`;
+}
+
+/** The current theme's name, which opens the theme picker, and its description. */
+function renderHeader(theme: ThemeInfo | undefined): string {
+  if (!theme) return `<h1>${PRODUCT_NAME}</h1>`;
+  const name = `<h1><button class="link" data-action="pickTheme" title="Switch, create, rename or delete themes">${escapeHtml(theme.name)} ▾</button></h1>`;
+  return theme.description ? `${name}
+  <p class="description">${escapeHtml(theme.description)}</p>` : name;
 }

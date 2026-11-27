@@ -261,7 +261,7 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
 
 ### PUN-012 Personal themes
 
-- **Status:** todo · **Owner:** agent · **Tier:** strong · **Estimate:** M · **Depends on:** PUN-011, PUN-028
+- **Status:** done · **Owner:** agent · **Tier:** strong · **Estimate:** M · **Depends on:** PUN-011, PUN-028
 - **Description:** Pins belong to named personal themes, stored per workspace. A theme has a name, an optional description (for an investigation, the question being asked, as in Journey 3) and its ordered pins, in the theme shape of [design.md](design.md#example-theme). A **Scratch** theme always exists and is where pins go when no other theme is chosen, so no setup is needed (Journey 1). The panel header shows the current theme's name; clicking it opens a quick pick to switch, create, rename or delete themes, and the same actions exist as commands. Each theme remembers which cards were expanded. The pin set saved by PUN-011 becomes the Scratch theme on first start. Export, import, clear and copy act on the current theme; export includes the theme's name and description.
 - **Acceptance criteria:**
   - Themes can be created, renamed, deleted and switched from the panel and from commands; deleting a theme offers undo.
@@ -270,6 +270,7 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
   - Pins saved by 0.2.0 appear in Scratch after upgrading.
   - An exported theme imports as a new theme with the same name, or into the current theme, as the user chooses.
 - **Out of scope:** repository themes in `.punaise/` (Phase 2), follow-cursor (PUN-014), moving pins between themes (later), scroll-position restore per theme.
+- **Note:** New commands: Switch Theme…, New Theme…, Rename Theme… (name and description; Scratch can be renamed) and Delete Theme, which acts on the current theme. Themes are saved under a new `punaise.themes` key; the old `punaise.pins` key is only read, once, to fill Scratch. Import without a name in the file uses "Imported". Clear all's Undo now does nothing if the theme was switched in between, so pins never land in the wrong theme. The panel header was checked by a rendering test, not by clicking in a real window. About 440 changed lines, just over the M budget.
 
 ### PUN-013 Reorder pins
 
