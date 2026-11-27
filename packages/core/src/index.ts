@@ -8,3 +8,4 @@ export { findSymbol, findSymbolPath } from "./symbolAtPosition.js";
 export { signatureLineCount } from "./signature.js";
 export { parsePinFile, parsePins, serializePins, toPinFile, type ParseResult, type PinFile, type ThemeLabel } from "./pinFile.js";
 export { SCRATCH_ID, ThemeSet, type DeletedTheme, type StoredTheme, type ThemeInfo, type ThemesFile } from "./themeSet.js";
+export { docComment } from "./docComment.js";

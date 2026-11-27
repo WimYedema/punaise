@@ -344,13 +344,14 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
 
 ### PUN-019 Documentation view
 
-- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-006
+- **Status:** done · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-006
 - **Description:** A card can show the symbol's documentation, the vision's third view: its docstring or leading doc comment (JSDoc, Python docstring) taken from the source, rendered as Markdown under the signature in a muted style. Cards without documentation show nothing extra. Rendering stays in the extension host; the webview gets sanitised HTML with no scripts, images or links that load anything.
 - **Acceptance criteria:**
   - A TypeScript function with JSDoc and a Python function with a docstring show their documentation; one without shows none.
   - Documentation updates live with the code (PUN-008).
   - Markdown in documentation cannot inject script or load remote content.
 - **Out of scope:** hover-provider documentation, linked Markdown files, selection pins (PUN-031).
+- **Note:** No Markdown library: a small escape-first renderer (paragraphs, lists, fenced code, headings, inline code, bold, italics; links and images become their text). Python docstring extraction is covered by core unit tests only, since the test host has no Python language server. Five files instead of four (one is a one-line export).
 
 ### PUN-031 Selection pins
 

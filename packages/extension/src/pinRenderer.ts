@@ -1,8 +1,12 @@
 import * as vscode from "vscode";
 import type { ThemedToken } from "shiki/core";
-import { findSymbol, findSymbolPath, signatureLineCount, type SymbolNode, type SymbolPin } from "@punaise/core";
+import { docComment, findSymbol, findSymbolPath, signatureLineCount, type SymbolNode, type SymbolPin } from "@punaise/core";
 import { fetchSymbols, toNode } from "./pinCommand";
 import { StyleClasses, type CodeHighlighter } from "./highlighter";
+import { renderDocMarkdown } from "./docMarkdown";
+
+/** How far above a symbol to look for its leading doc comment. */
+const DOC_LOOKBACK = 60;
 
 export interface RenderedPins {
   html: string;
@@ -50,6 +54,7 @@ interface Source {
   /** The symbol's ancestors, outermost first, ending with the symbol. */
   path?: SymbolNode[];
   lines?: string[];
+  doc?: string;
 }
 
 function sourceOf(pin: SymbolPin, file: ResolvedFile | undefined): Source {
@@ -58,7 +63,10 @@ function sourceOf(pin: SymbolPin, file: ResolvedFile | undefined): Source {
   if (!file || !path || !node) return { key: file ? "not found" : "no file" };
   const { start, end } = node.range;
   const lines = Array.from({ length: end.line - start.line + 1 }, (_, i) => file.document.lineAt(start.line + i).text);
-  return { key: lines.join("\n"), document: file.document, path, lines };
+  const first = Math.max(0, start.line - DOC_LOOKBACK);
+  const before = Array.from({ length: start.line - first }, (_, i) => file.document.lineAt(first + i).text);
+  const doc = docComment(before, lines, signatureLineCount(lines));
+  return { key: `${doc ?? ""}\n${lines.join("\n")}`, document: file.document, path, lines, doc };
 }
 
 async function renderCard(pin: SymbolPin, source: Source, context: RenderContext): Promise<string> {
@@ -71,7 +79,7 @@ async function renderCard(pin: SymbolPin, source: Source, context: RenderContext
     `<button class="open" data-open="${id}" title="Open in editor" aria-label="Open ${title} in editor">↗</button>` +
     `<button class="remove" data-remove="${id}" title="Remove pin" aria-label="Remove pin ${title}">×</button>`;
   const header = `<span class="name">${title}</span> <span class="kind">${pin.symbol.kind}</span> <span class="path">${escapeHtml(pin.path)}</span>${link}`;
-  const { document, path, lines: text } = source;
+  const { document, path, lines: text, doc } = source;
   const top = path?.[0];
   const node = path?.at(-1);
   if (!document || !top || !node || !text) {
@@ -85,7 +93,7 @@ async function renderCard(pin: SymbolPin, source: Source, context: RenderContext
   const signature = linesToHtml(dedented.slice(0, signatureLineCount(text)), context.classes);
   const body = linesToHtml(dedented, context.classes);
   return `<details class="pin" data-id="${id}"${context.expanded.has(pin.id) ? " open" : ""}>
-<summary draggable="true" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><div class="header">${header}</div>${note}<pre class="code signature">${signature}</pre></summary>
+<summary draggable="true" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><div class="header">${header}</div>${note}<pre class="code signature">${signature}</pre>${doc ? `<div class="doc">${renderDocMarkdown(doc)}</div>` : ""}</summary>
 <pre class="code body">${body}</pre>
 </details>`;
 }

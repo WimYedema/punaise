@@ -322,6 +322,11 @@ export function renderPinboardHtml(nonce: string, content: RenderedPins = { html
       font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); color: var(--vscode-editor-foreground); }
     details[open] .signature { display: none; }
     .body { max-height: 20em; overflow: auto; }
+    .doc { padding: 0 6px 4px; font-size: 0.9em; color: var(--vscode-descriptionForeground); overflow-wrap: anywhere; }
+    .doc p, .doc ul, .doc pre { margin: 2px 0; color: inherit; }
+    .doc ul { padding-left: 1.4em; }
+    .doc code, .doc pre { font-family: var(--vscode-editor-font-family); }
+    .doc pre { white-space: pre-wrap; }
     .note { margin: 0; padding: 4px 6px; color: var(--vscode-errorForeground); }
     .add-note { margin-left: auto; font-size: 0.9em; opacity: 0; }
     .add-note + .open { margin-left: 0; }

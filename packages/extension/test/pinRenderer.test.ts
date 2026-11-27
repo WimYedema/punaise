@@ -1,8 +1,9 @@
 import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { PinStore } from "@punaise/core";
-import { openPin, renderPins } from "../src/pinRenderer";
-import { CodeHighlighter } from "../src/highlighter";
+import { openPin, renderCards, renderPins } from "../src/pinRenderer";
+import { renderDocMarkdown } from "../src/docMarkdown";
+import { CodeHighlighter, StyleClasses } from "../src/highlighter";
 import { renderPinboardHtml } from "../src/pinboardView";
 import { pinCurrentSymbol } from "../src/pinCommand";
 
@@ -137,6 +138,68 @@ suite("Pin cards", () => {
       await vscode.commands.executeCommand("workbench.action.closeAllEditors");
       await vscode.workspace.fs.delete(uri);
     }
+  });
+
+  test("documentation shows under the signature, rendered as Markdown, and follows edits", async () => {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(folder);
+    const uri = vscode.Uri.joinPath(folder.uri, "docs.ts");
+    const source = [
+      "/**",
+      " * Adds **two** numbers.",
+      " *",
+      " * - uses `+`",
+      " */",
+      "export function add(a: number, b: number): number {",
+      "  return a + b;",
+      "}",
+      "",
+      "export function bare(): void {}",
+      "",
+    ].join("\n");
+    await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(source));
+    try {
+      const store = new PinStore();
+      store.add({ path: "docs.ts", symbol: { name: "add", kind: "function", container: [] } });
+      store.add({ path: "docs.ts", symbol: { name: "bare", kind: "function", container: [] } });
+      const context = { highlighter: new CodeHighlighter(), classes: new StyleClasses(), expanded: new Set<string>(), shown: new Map<string, string>() };
+      const [add, bare] = await renderCards(store.list(), context);
+      assert.match(add?.html ?? "", /<\/pre><div class="doc"><p>Adds <strong>two<\/strong> numbers\.<\/p><ul><li>uses <code>\+<\/code><\/li><\/ul><\/div><\/summary>/);
+      assert.doesNotMatch(bare?.html ?? "", /class="doc"/, "no documentation, nothing extra");
+
+      const document = await vscode.workspace.openTextDocument(uri);
+      const offset = document.getText().indexOf("Adds");
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(uri, new vscode.Range(document.positionAt(offset), document.positionAt(offset + 4)), "Sums");
+      assert.ok(await vscode.workspace.applyEdit(edit));
+      const cards = await renderCards(store.list(), context);
+      assert.deepEqual(cards.map((card) => card.id), ["add"], "only the documented card re-renders");
+      assert.match(cards[0]?.html ?? "", /<p>Sums <strong>two/);
+    } finally {
+      await vscode.window.showTextDocument(uri);
+      await vscode.commands.executeCommand("workbench.action.files.revert");
+      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+      await vscode.workspace.fs.delete(uri);
+    }
+  });
+
+  test("Markdown in documentation cannot inject script or load remote content", () => {
+    const html = renderDocMarkdown(
+      [
+        '<script>alert(1)</script> <img src="https://x.test/a.png" onerror="x()">',
+        "",
+        "![logo](https://x.test/l.png) [site](javascript:alert(1)) `<b>`",
+        "",
+        "```",
+        '<iframe src="https://x.test">',
+        "```",
+      ].join("\n"),
+    );
+    assert.doesNotMatch(html, /<(script|img|iframe|a|b)[\s>]/i);
+    assert.doesNotMatch(html, /<[^>]*\s(src|href|on\w+)=/i, "no tag carries a loading or script attribute");
+    assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.match(html, /logo site <code>&lt;b&gt;<\/code>/);
+    assert.match(html, /<pre>&lt;iframe/);
   });
 
   test("long bodies scroll inside the card", () => {
