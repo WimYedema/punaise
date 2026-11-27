@@ -239,7 +239,7 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
 
 ### PUN-016 Pin notes
 
-- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-011
+- **Status:** done · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-011
 - **Description:** Any pin can carry one short line of plain text recording the developer's reasoning (decisions D-1 and D-5). The card shows the note under its header, muted, in collapsed and expanded state. An **Add note** link appears on hover or focus; clicking it, or the note itself, turns it into a single-line text field: Enter saves, Escape cancels, saving an empty note removes it. Notes are trimmed, single-line and limited to 200 characters. They are stored in the optional `note` field of the pin format in [design.md](design.md#format-rules), so persistence, export and import carry them.
 - **Acceptance criteria:**
   - A note can be added, edited and removed from the card without the mouse, and editing never toggles the card.
@@ -247,6 +247,7 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
   - A note with line breaks or over 200 characters is stored as one trimmed line of at most 200 characters.
   - Nothing ever requires a note.
 - **Out of scope:** standalone note pins, Markdown in notes, lead status (PUN-018).
+- **Note:** Also touched `pinTransfer.ts`, because import re-adds pins and has to carry their notes (6 files, at the 1.5× limit). Webview keyboard editing (Enter, Escape, no card toggle) was checked by reading the code, not by an automated test. A pin added after Clear all and given a note loses that note if Undo is used, because Undo re-adds such pins by identity only.
 
 ### PUN-029 Copy pins as context
 

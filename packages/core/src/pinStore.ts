@@ -1,4 +1,4 @@
-import { isSameSymbol, type SymbolPin, type SymbolTarget } from "./pin.js";
+import { isSameSymbol, normalizeNote, type SymbolPin, type SymbolTarget } from "./pin.js";
 
 export interface AddResult {
   pin: SymbolPin;
@@ -50,6 +50,18 @@ export class PinStore {
     const index = this.pins.findIndex((pin) => pin.id === id);
     if (index === -1) return false;
     this.pins.splice(index, 1);
+    this.changed();
+    return true;
+  }
+
+  /** Sets a pin's note, normalized; an empty note removes it. Returns false when no pin has this id. */
+  setNote(id: string, text: string): boolean {
+    const pin = this.pins.find((p) => p.id === id);
+    if (!pin) return false;
+    const note = normalizeNote(text);
+    if (note === pin.note) return true;
+    if (note === undefined) delete pin.note;
+    else pin.note = note;
     this.changed();
     return true;
   }

@@ -1,4 +1,4 @@
-import { SYMBOL_KINDS, type SymbolIdentity, type SymbolKind, type SymbolPin } from "./pin.js";
+import { SYMBOL_KINDS, normalizeNote, type SymbolIdentity, type SymbolKind, type SymbolPin } from "./pin.js";
 
 /** The stored and exported form of a pin set: the same shape as a theme file in docs/design.md. */
 export interface PinFile {
@@ -16,7 +16,10 @@ export function toPinFile(pins: readonly SymbolPin[]): PinFile {
       const { name, kind, container, fingerprint } = pin.symbol;
       const symbol: SymbolIdentity = { name, kind, container: [...container] };
       if (fingerprint !== undefined) symbol.fingerprint = fingerprint;
-      return { id: pin.id, type: "symbol", path: pin.path, symbol };
+      const stored: SymbolPin = { id: pin.id, type: "symbol", path: pin.path, symbol };
+      const note = pin.note === undefined ? undefined : normalizeNote(pin.note);
+      if (note !== undefined) stored.note = note;
+      return stored;
     }),
   };
 }
@@ -71,9 +74,13 @@ function parsePin(raw: unknown): SymbolPin | string {
   const container = symbol.container;
   if (!Array.isArray(container) || !container.every((name) => typeof name === "string")) return "`symbol.container` must be an array of strings.";
   if (symbol.fingerprint !== undefined && typeof symbol.fingerprint !== "string") return "`symbol.fingerprint` must be a string.";
+  if (raw.note !== undefined && typeof raw.note !== "string") return "`note` must be a string.";
   const identity: SymbolIdentity = { name: symbol.name, kind: symbol.kind, container: [...container] };
   if (typeof symbol.fingerprint === "string") identity.fingerprint = symbol.fingerprint;
-  return { id: raw.id, type: "symbol", path: raw.path, symbol: identity };
+  const pin: SymbolPin = { id: raw.id, type: "symbol", path: raw.path, symbol: identity };
+  const note = typeof raw.note === "string" ? normalizeNote(raw.note) : undefined;
+  if (note !== undefined) pin.note = note;
+  return pin;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

@@ -27,6 +27,17 @@ export interface SymbolPin {
   /** Workspace-relative path hint, with forward slashes. */
   path: string;
   symbol: SymbolIdentity;
+  /** Optional short line of the developer's reasoning; see `normalizeNote`. */
+  note?: string;
+}
+
+/** Longest note kept, in characters. */
+export const NOTE_MAX_LENGTH = 200;
+
+/** A note as stored: one trimmed line of at most 200 characters, or undefined when empty. */
+export function normalizeNote(text: string): string | undefined {
+  const line = text.replace(/\s+/g, " ").trim().slice(0, NOTE_MAX_LENGTH).trim();
+  return line === "" ? undefined : line;
 }
 
 /** What is needed to pin a symbol; the store assigns the id. */

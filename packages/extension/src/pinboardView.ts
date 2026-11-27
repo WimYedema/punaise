@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
-import { PRODUCT_NAME, type PinStore } from "@punaise/core";
+import { PRODUCT_NAME, type PinStore, type SymbolPin } from "@punaise/core";
 import { openPin, renderCards, type RenderContext, type RenderedPins } from "./pinRenderer";
 import { CodeHighlighter, StyleClasses } from "./highlighter";
 
@@ -66,9 +66,13 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
 
   /** Updates, in place, the cards of pins in a changed file whose code or resolution changed. */
   fileChanged(path: string): Promise<void> {
+    return this.updateCards((pin) => pin.path === path);
+  }
+
+  private updateCards(which: (pin: SymbolPin) => boolean): Promise<void> {
     return this.enqueue(async () => {
       if (!this.view?.visible) return; // a hidden view is re-rendered in full when shown again
-      const cards = await renderCards(this.store.list().filter((pin) => pin.path === path), this.context);
+      const cards = await renderCards(this.store.list().filter(which), this.context);
       if (cards.length > 0 && this.view) await this.view.webview.postMessage({ type: "cards", cards, css: this.context.classes.css() });
     });
   }
@@ -100,7 +104,7 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
 
   /** The webview reports cards being opened or closed, so a re-render keeps them that way. */
   private onMessage(message: unknown): void {
-    const m = message as { type?: unknown; id?: unknown; open?: unknown; index?: unknown };
+    const m = message as { type?: unknown; id?: unknown; open?: unknown; index?: unknown; text?: unknown };
     if (m?.type === "pinCandidate" && typeof m.index === "number") return this.options.onPinCandidate?.(m.index);
     if (m?.type === "clearAll") return this.options.onClearAll?.();
     if (m?.type === "dismissHint") {
@@ -114,6 +118,9 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
     } else if (m.type === "open") {
       const pin = this.store.list().find((p) => p.id === m.id);
       if (pin) void openPin(pin);
+    } else if (m.type === "note" && typeof m.text === "string" && this.store.setNote(m.id, m.text)) {
+      this.context.shown.delete(m.id); // re-send the card even when the note did not change, to end editing
+      void this.updateCards((pin) => pin.id === m.id);
     } else if (m.type === "remove" && this.store.remove(m.id)) {
       this.expanded.delete(m.id);
       this.options.onRemoved?.();
@@ -135,8 +142,52 @@ document.addEventListener("toggle", (event) => {
   const card = event.target;
   if (card instanceof HTMLDetailsElement && card.dataset.id) vscode.postMessage({ type: "toggle", id: card.dataset.id, open: card.open });
 }, true);
+let focusAfterSave;
+function editNote(button) {
+  const card = button.closest("[data-id]");
+  const id = card.dataset.id;
+  const row = card.querySelector(".note-row");
+  const input = document.createElement("input");
+  input.className = "note-edit";
+  input.maxLength = 200;
+  input.value = row ? row.textContent : "";
+  input.setAttribute("aria-label", "Note (Enter saves, Escape cancels)");
+  const editRow = document.createElement("div");
+  editRow.className = "note-row";
+  editRow.append(input);
+  if (row) row.replaceWith(editRow);
+  else card.querySelector(".header").after(editRow);
+  let done = false;
+  const cancel = () => {
+    if (done) return;
+    done = true;
+    if (row) editRow.replaceWith(row);
+    else editRow.remove();
+    button.focus();
+  };
+  // Keys and clicks in the field must not reach the card's summary, which would toggle the card.
+  input.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      cancel();
+    } else if (event.key === "Enter" && !done) {
+      event.preventDefault();
+      done = true;
+      focusAfterSave = id;
+      vscode.postMessage({ type: "note", id, text: input.value });
+    }
+  });
+  input.addEventListener("keyup", (event) => event.preventDefault());
+  input.addEventListener("blur", cancel);
+  input.focus();
+}
 document.addEventListener("click", (event) => {
-  const button = event.target instanceof Element && event.target.closest("button[data-candidate], button[data-open], button[data-remove], button[data-action], button[data-dismiss]");
+  if (event.target instanceof Element && event.target.closest(".note-edit")) {
+    event.preventDefault();
+    return;
+  }
+  const button = event.target instanceof Element && event.target.closest("button[data-candidate], button[data-open], button[data-remove], button[data-action], button[data-dismiss], button[data-note]");
   if (!button) return;
   event.preventDefault(); // buttons in a card header must not toggle the card
   event.stopPropagation();
@@ -144,6 +195,7 @@ document.addEventListener("click", (event) => {
   if (data.candidate !== undefined) vscode.postMessage({ type: "pinCandidate", index: Number(data.candidate) });
   else if (data.open) vscode.postMessage({ type: "open", id: data.open });
   else if (data.remove) vscode.postMessage({ type: "remove", id: data.remove });
+  else if (data.note) editNote(button);
   else if (data.action) vscode.postMessage({ type: data.action });
   else vscode.postMessage({ type: "dismissHint" });
 }, true);
@@ -154,6 +206,10 @@ addEventListener("message", (event) => {
   for (const card of event.data.cards) {
     const element = document.querySelector('[data-id="' + CSS.escape(card.id) + '"]');
     if (element) element.outerHTML = card.html;
+    if (card.id === focusAfterSave) {
+      focusAfterSave = undefined;
+      document.querySelector('[data-id="' + CSS.escape(card.id) + '"] [data-note]')?.focus();
+    }
   }
 });`;
 
@@ -200,6 +256,16 @@ export function renderPinboardHtml(nonce: string, content: RenderedPins = { html
     details[open] .signature { display: none; }
     .body { max-height: 20em; overflow: auto; }
     .note { margin: 0; padding: 4px 6px; color: var(--vscode-errorForeground); }
+    .add-note { margin-left: auto; font-size: 0.9em; opacity: 0; }
+    .add-note + .open { margin-left: 0; }
+    .pin:hover .add-note, .add-note:focus { opacity: 1; }
+    .note-row { padding: 0 6px 4px; }
+    .note-text { display: block; width: 100%; padding: 0; border: none; background: none; text-align: left; cursor: text;
+      font: inherit; font-size: 0.9em; color: var(--vscode-descriptionForeground); overflow-wrap: anywhere; }
+    .note-text:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+    .note-edit { box-sizing: border-box; width: 100%; padding: 1px 4px; font: inherit; font-size: 0.9em;
+      color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
+    .note-edit:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
     .toolbar { display: flex; justify-content: flex-end; margin: -6px 0 4px; font-size: 0.9em; }
     .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 1.6em; margin: 0 0 8px; }
     .strip .hint { color: var(--vscode-descriptionForeground); font-size: 0.9em; }

@@ -36,8 +36,9 @@ export async function renderCards(pins: readonly SymbolPin[], context: RenderCon
     let file = files.get(pin.path);
     if (!file) files.set(pin.path, (file = resolveFile(pin.path)));
     const source = sourceOf(pin, await file);
-    if (context.shown.get(pin.id) === source.key) continue;
-    context.shown.set(pin.id, source.key);
+    const key = `${pin.note ?? ""}\n${source.key}`;
+    if (context.shown.get(pin.id) === key) continue;
+    context.shown.set(pin.id, key);
     cards.push({ id: pin.id, html: await renderCard(pin, source, context) });
   }
   return cards;
@@ -63,7 +64,10 @@ function sourceOf(pin: SymbolPin, file: ResolvedFile | undefined): Source {
 async function renderCard(pin: SymbolPin, source: Source, context: RenderContext): Promise<string> {
   const id = escapeHtml(pin.id);
   const title = escapeHtml([...pin.symbol.container, pin.symbol.name].join(" › "));
+  const addNote = pin.note ? "" : `<button class="link add-note" data-note="${id}" aria-label="Add note to ${title}">Add note</button>`;
+  const note = pin.note ? `<div class="note-row"><button class="note-text" data-note="${id}" title="Edit note">${escapeHtml(pin.note)}</button></div>` : "";
   const link =
+    addNote +
     `<button class="open" data-open="${id}" title="Open in editor" aria-label="Open ${title} in editor">↗</button>` +
     `<button class="remove" data-remove="${id}" title="Remove pin" aria-label="Remove pin ${title}">×</button>`;
   const header = `<span class="name">${title}</span> <span class="kind">${pin.symbol.kind}</span> <span class="path">${escapeHtml(pin.path)}</span>${link}`;
@@ -71,7 +75,7 @@ async function renderCard(pin: SymbolPin, source: Source, context: RenderContext
   const top = path?.[0];
   const node = path?.at(-1);
   if (!document || !top || !node || !text) {
-    return `<div class="pin unresolved" data-id="${id}"><div class="header">${header}</div><p class="note">Not found in ${escapeHtml(pin.path)}.</p></div>`;
+    return `<div class="pin unresolved" data-id="${id}"><div class="header">${header}</div>${note}<p class="note">Not found in ${escapeHtml(pin.path)}.</p></div>`;
   }
   // Highlight from the top-level ancestor, which starts in the grammar's initial state.
   const tokens = await context.highlighter.tokenize(document, top.range.start.line, node.range.end.line);
@@ -81,7 +85,7 @@ async function renderCard(pin: SymbolPin, source: Source, context: RenderContext
   const signature = linesToHtml(dedented.slice(0, signatureLineCount(text)), context.classes);
   const body = linesToHtml(dedented, context.classes);
   return `<details class="pin" data-id="${id}"${context.expanded.has(pin.id) ? " open" : ""}>
-<summary><div class="header">${header}</div><pre class="code signature">${signature}</pre></summary>
+<summary><div class="header">${header}</div>${note}<pre class="code signature">${signature}</pre></summary>
 <pre class="code body">${body}</pre>
 </details>`;
 }

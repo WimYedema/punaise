@@ -71,6 +71,19 @@ suite("Pin cards", () => {
     assert.equal(html.match(/<button class="remove" data-remove="[^"]+"/g)?.length, 3, "and a remove button");
   });
 
+  test("a note shows under the header, collapsed or not; pins without one offer Add note", async () => {
+    const store = pins();
+    store.setNote("simulation-service-run", "Retries <are> handled in the worker.");
+    store.setNote("renamed", "Was it renamed?");
+    for (const expanded of [new Set<string>(), new Set(["simulation-service-run"])]) {
+      const { html } = await renderPins(store.list(), expanded, new CodeHighlighter());
+      assert.match(html, /<summary><div class="header">[^]*?<\/div><div class="note-row"><button class="note-text" data-note="simulation-service-run"[^>]*>Retries &lt;are&gt; handled in the worker\.<\/button><\/div><pre class="code signature">/);
+      assert.match(html, /class="pin unresolved"[^]*?<div class="note-row"><button class="note-text" data-note="renamed"[^>]*>Was it renamed\?</);
+      assert.equal(html.match(/class="link add-note" data-note="parse"/g)?.length, 1);
+      assert.doesNotMatch(html, /add-note" data-note="(simulation-service-run|renamed)"/);
+    }
+  });
+
   test("the link opens the file at the symbol, in the active group", async () => {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     const [run] = pins().list();

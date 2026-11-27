@@ -39,6 +39,21 @@ suite("Persistence and transfer", () => {
     assert.deepEqual(after.list(), before.list());
   });
 
+  test("notes survive a restart and Copy as JSON then Import", async () => {
+    const state = new MemoryState();
+    const before = twoPins();
+    savePinsOnChange(before, state);
+    before.setNote("simulation-service-run", "Retries are handled in the worker.");
+    const after = new PinStore();
+    restorePins(after, state);
+    assert.equal(after.list()[0]?.note, "Retries are handled in the worker.");
+
+    await copyPinsAsJson(after);
+    const imported = new PinStore();
+    importPinsText(imported, await vscode.env.clipboard.readText());
+    assert.deepEqual(imported.list(), before.list());
+  });
+
   test("what is stored is identity only, never code", async () => {
     const state = new MemoryState();
     const store = new PinStore();

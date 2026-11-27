@@ -15,8 +15,13 @@ export function importPinsText(store: PinStore, text: string): ImportResult | st
   if (!parsed.ok) return parsed.error;
   const result: ImportResult = { added: 0, duplicates: 0, skipped: parsed.skipped };
   for (const pin of parsed.pins) {
-    if (store.add({ path: pin.path, symbol: pin.symbol }).added) result.added++;
-    else result.duplicates++;
+    const { pin: added, added: isNew } = store.add({ path: pin.path, symbol: pin.symbol });
+    if (!isNew) {
+      result.duplicates++;
+      continue;
+    }
+    if (pin.note !== undefined) store.setNote(added.id, pin.note);
+    result.added++;
   }
   return result;
 }
