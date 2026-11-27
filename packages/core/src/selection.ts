@@ -27,15 +27,26 @@ export function anchorSelection(symbols: readonly SymbolNode[], lines: readonly 
 }
 
 /**
+ * Where a pinned selection is now. `changed`: its anchor is there but the lines match nowhere, and
+ * `range` is what now sits at the stored offset. `ambiguous`: the anchor is gone and several
+ * copies of the lines tie, so the user has to pick one.
+ */
+export type SelectionMatch =
+  | { state: "found" | "changed"; range: LineRange }
+  | { state: "ambiguous"; candidates: LineRange[] }
+  | { state: "missing" };
+
+/**
  * Finds a pinned selection in a file. The selection hash at the stored offset wins; otherwise an
  * exact match elsewhere, preferring one inside the anchor, then the most matching context hashes,
- * then the one nearest the stored offset. Undefined when the lines match nowhere.
+ * then the one nearest the stored offset. Without its anchor the offset means nothing, so copies
+ * that tie on context are ambiguous.
  */
 export function findSelection(
   symbols: readonly SymbolNode[],
   lines: readonly string[],
   pin: { anchor: SelectionAnchor; hashes: SelectionHashes },
-): LineRange | undefined {
+): SelectionMatch {
   const { container, startLine, endLine } = pin.anchor;
   const length = endLine - startLine + 1;
   const node = container.length === 0 ? undefined : findSymbolPath(symbols, { name: container.at(-1) ?? "", container: container.slice(0, -1) })?.at(-1);
@@ -43,7 +54,7 @@ export function findSelection(
   const expected = (anchor?.start ?? 0) + startLine;
   const at = (start: number): LineRange => ({ start, end: start + length - 1 });
   const matches = (start: number) => hashLines(lines.slice(start, start + length)) === pin.hashes.selection;
-  if (expected + length <= lines.length && matches(expected)) return at(expected);
+  if (expected + length <= lines.length && matches(expected)) return { state: "found", range: at(expected) };
 
   const rank = (start: number) => {
     const range = at(start);
@@ -54,8 +65,35 @@ export function findSelection(
   };
   const candidates = [];
   for (let start = 0; start + length <= lines.length; start++) if (matches(start)) candidates.push(rank(start));
-  candidates.sort((a, b) => b.inside - a.inside || b.context - a.context || a.distance - b.distance);
-  return candidates[0] && at(candidates[0].start);
+  candidates.sort((a, b) => b.inside - a.inside || b.context - a.context || (anchor ? a.distance - b.distance : a.start - b.start));
+  const [best] = candidates;
+  if (best && !anchor) {
+    const tied = candidates.filter((c) => c.context === best.context);
+    if (tied.length > 1) return { state: "ambiguous", candidates: tied.map((c) => at(c.start)) };
+  }
+  if (best) return { state: "found", range: at(best.start) };
+  if (!anchor) return { state: "missing" };
+  // Show what sits at the stored offset now, kept inside the anchor.
+  const end = Math.min(anchor.end, expected + length - 1, lines.length - 1);
+  return { state: "changed", range: { start: Math.max(anchor.start, Math.min(expected, end)), end } };
+}
+
+/** What changed between where a selection was last confirmed and where it is now, or undefined when nothing did. */
+export function moveHint(confirmed: { anchor: SelectionAnchor; hashes: SelectionHashes }, current: { anchor: SelectionAnchor; hashes: SelectionHashes }): string | undefined {
+  const was = confirmed.anchor;
+  const now = current.anchor;
+  const place = (anchor: SelectionAnchor) => (anchor.container.length > 0 ? anchor.container.join(" › ") : "the file");
+  let hint: string;
+  if (was.container.join("\0") !== now.container.join("\0")) {
+    hint = `Now in ${place(now)}; was in ${place(was)}.`;
+  } else if (was.startLine !== now.startLine) {
+    const delta = now.startLine - was.startLine;
+    hint = `Moved ${Math.abs(delta)} line${Math.abs(delta) === 1 ? "" : "s"} ${delta > 0 ? "down" : "up"} in ${place(now)}.`;
+  } else {
+    return undefined;
+  }
+  const context = confirmed.hashes.before === current.hashes.before || confirmed.hashes.after === current.hashes.after;
+  return context ? hint : `${hint} The code around it is different, so this may be another copy of the lines.`;
 }
 
 function hashesAt(lines: readonly string[], range: LineRange): SelectionHashes {

@@ -37,9 +37,15 @@ function storedSymbolPin(pin: SymbolPin): SymbolPin {
 }
 
 function storedSelectionPin(pin: SelectionPin): SelectionPin {
-  const { container, startLine, endLine } = pin.anchor;
-  const { selection, before, after } = pin.hashes;
-  return { id: pin.id, type: "selection", path: pin.path, anchor: { container: [...container], startLine, endLine }, hashes: { selection, before, after } };
+  const stored: SelectionPin = { id: pin.id, type: "selection", path: pin.path, ...storedPlace(pin) };
+  if (pin.confirmed) stored.confirmed = storedPlace(pin.confirmed);
+  return stored;
+}
+
+function storedPlace(place: Pick<SelectionPin, "anchor" | "hashes">): Pick<SelectionPin, "anchor" | "hashes"> {
+  const { container, startLine, endLine } = place.anchor;
+  const { selection, before, after } = place.hashes;
+  return { anchor: { container: [...container], startLine, endLine }, hashes: { selection, before, after } };
 }
 
 export function serializePins(pins: readonly Pin[], label?: ThemeLabel): string {
@@ -97,6 +103,19 @@ function parsePin(raw: unknown): Pin | string {
 }
 
 function parseSelection(raw: Record<string, unknown>, id: string, path: string): SelectionPin | string {
+  const place = parsePlace(raw);
+  if (typeof place === "string") return place;
+  const pin: SelectionPin = { id, type: "selection", path, ...place };
+  if (raw.confirmed !== undefined) {
+    const confirmed = isObject(raw.confirmed) ? parsePlace(raw.confirmed) : "expected an object.";
+    if (typeof confirmed === "string") return `\`confirmed\`: ${confirmed}`;
+    pin.confirmed = confirmed;
+  }
+  return pin;
+}
+
+/** The `anchor` and `hashes` of a selection pin, or of its `confirmed` place. */
+function parsePlace(raw: Record<string, unknown>): Pick<SelectionPin, "anchor" | "hashes"> | string {
   const { anchor, hashes } = raw;
   if (!isObject(anchor)) return "`anchor` must be an object.";
   if (!isStringArray(anchor.container)) return "`anchor.container` must be an array of strings.";
@@ -106,9 +125,6 @@ function parseSelection(raw: Record<string, unknown>, id: string, path: string):
     return "`hashes` must have non-empty `selection`, `before` and `after` strings.";
   }
   return {
-    id,
-    type: "selection",
-    path,
     anchor: { container: [...anchor.container], startLine, endLine },
     hashes: { selection: String(hashes.selection), before: String(hashes.before), after: String(hashes.after) },
   };

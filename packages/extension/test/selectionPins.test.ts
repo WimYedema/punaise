@@ -2,7 +2,7 @@ import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 import { PinStore, serializePins, type SelectionPin } from "@punaise/core";
 import { pinSelection } from "../src/pinCommand";
-import { renderCards, type RenderContext } from "../src/pinRenderer";
+import { renderCards, repinTarget, type RenderContext } from "../src/pinRenderer";
 import { CodeHighlighter, StyleClasses } from "../src/highlighter";
 
 const SOURCE = `export class Service {
@@ -87,7 +87,7 @@ suite("Selection pins", () => {
     assert.equal((await pinSelection(store, 5000)).kind, "noSelection");
   });
 
-  test("the card follows the lines through edits above them and reformatting, and is missing once they change", async () => {
+  test("the card follows the lines through edits above them and reformatting, and shows as changed once they change", async () => {
     await selectLines("console.log");
     await pinSelection(store, 5000);
     assert.match(text(await card()), /lines 4–4.*console\.log\("pinned line", length\);/s);
@@ -102,7 +102,51 @@ suite("Selection pins", () => {
     assert.match(await card(), /class="pin selection"/);
 
     await replace(`"pinned line"`, `"changed line"`);
-    assert.match(await card(), /class="pin unresolved" data-id="service-run-selection"/);
+    assert.match(await card(), /class="pin selection changed" data-id="service-run-selection"/);
+  });
+
+  test("a move inside the symbol shows a glyph naming it until confirmed; a move of the whole symbol does not", async () => {
+    await selectLines("console.log");
+    await pinSelection(store, 5000);
+    await card();
+    await replace("export class Service {", "// moved down\nexport class Service {");
+    assert.doesNotMatch(await card(), /data-confirm/);
+    await replace("    const length", "    const extra = 0;\n    const length");
+    assert.match(await card(), /data-confirm="service-run-selection" title="Moved 1 line down in Service › run\. Click to dismiss\."/);
+    const pin = store.list()[0] as SelectionPin;
+    assert.ok(store.confirm(pin.id));
+    assert.doesNotMatch(await card(), /data-confirm/);
+    assert.equal(JSON.parse(serializePins(store.list())).pins[0].confirmed, undefined, "confirming is saved");
+  });
+
+  test("a changed selection offers Re-pin as shown, which resolves it", async () => {
+    await selectLines("console.log");
+    await pinSelection(store, 5000);
+    await replace(`"pinned line"`, `"changed line"`);
+    const html = await card();
+    assert.match(text(html), /changed.*These lines changed\..*Re-pin as shown.*Unpin.*console\.log\("changed line", length\);/s);
+    assert.match(html, /data-repin="service-run-selection"/);
+    const target = await repinTarget(store.list()[0] as SelectionPin);
+    assert.ok(target && store.repin("service-run-selection", target));
+    const after = await card();
+    assert.match(after, /class="pin selection" data-id/);
+    assert.doesNotMatch(after, /data-confirm|changed-badge/);
+  });
+
+  test("with the symbol gone and two equal copies left, the card lists both and picking one resolves it", async () => {
+    await selectLines("console.log");
+    await pinSelection(store, 5000);
+    const method = (name: string) => `  ${name}(id: string): number {\n    const length = id.length;\n    console.log("pinned line", length);\n    return length;\n  }\n`;
+    const document = await vscode.workspace.openTextDocument(uri());
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(uri(), new vscode.Range(0, 0, document.lineCount, 0), `export class Service {\n${method("walk")}${method("jump")}}\n`);
+    assert.ok(await vscode.workspace.applyEdit(edit));
+    const html = await card();
+    assert.match(text(html), /These lines appear 2 times in selection\.ts\. Pin one: line 4 line 9/);
+    const target = await repinTarget(store.list()[0] as SelectionPin, 8);
+    assert.ok(target && store.repin("service-run-selection", target));
+    assert.deepEqual((store.list()[0] as SelectionPin).anchor.container, ["Service", "jump"]);
+    assert.match(text(await card()), /Service › jump.*lines 9–9/s);
   });
 
   test("what is stored contains no code", async () => {

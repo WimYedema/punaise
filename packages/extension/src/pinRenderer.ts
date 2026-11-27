@@ -1,8 +1,8 @@
 import * as vscode from "vscode";
 import type { ThemedToken } from "shiki/core";
 import {
-  anchorSelection, docComment, findSelection, findSymbol, findSymbolPath, signatureLineCount,
-  type Pin, type SelectionPin, type SelectionTarget, type SymbolNode, type SymbolPin,
+  anchorSelection, docComment, findSelection, findSymbol, findSymbolPath, hashLines, moveHint, signatureLineCount,
+  type LineRange, type Pin, type SelectionPin, type SelectionTarget, type SymbolNode, type SymbolPin,
 } from "@punaise/core";
 import { documentLines, fetchSymbols, toNode } from "./pinCommand";
 import { StyleClasses, type CodeHighlighter } from "./highlighter";
@@ -61,6 +61,11 @@ interface Source {
   top?: number;
   lines?: string[];
   doc?: string;
+  /** Selection pins only: why the lines are not simply where they were pinned. */
+  state?: "changed" | "ambiguous";
+  candidates?: LineRange[];
+  /** What changed since the pin was last confirmed, shown on the moved glyph. */
+  hint?: string;
 }
 
 function sourceOf(pin: SymbolPin, file: ResolvedFile | undefined): Source {
@@ -76,17 +81,25 @@ function sourceOf(pin: SymbolPin, file: ResolvedFile | undefined): Source {
   return { key: `${doc ?? ""}\n${lines.join("\n")}`, document: file.document, first: start.line, top, lines, doc };
 }
 
-/** Finds a selection pin's lines, and reports them through `onMoved` when they are no longer where the pin says. */
+/**
+ * Finds a selection pin's lines. Found lines that are no longer where the pin says are reported
+ * through `onMoved` and described in `hint`; changed and ambiguous pins are only shown, never moved.
+ */
 function selectionSource(pin: SelectionPin, file: ResolvedFile | undefined, context: RenderContext): Source {
   if (!file) return { key: "no file" };
   const all = documentLines(file.document);
-  const range = findSelection(file.symbols, all, pin);
-  if (!range) return { key: "not found" };
-  const current = anchorSelection(file.symbols, all, range);
-  if (!sameAnchor(current, pin)) context.onMoved?.(pin.id, current);
+  const match = findSelection(file.symbols, all, pin);
+  if (match.state === "missing") return { key: "not found" };
+  if (match.state === "ambiguous") return { key: `ambiguous ${match.candidates.map((c) => c.start).join(" ")}`, state: "ambiguous", candidates: match.candidates };
+  const { range } = match;
   const lines = all.slice(range.start, range.end + 1);
   const top = file.symbols.find((node) => node.range.start.line <= range.start && node.range.end.line >= range.start)?.range.start.line ?? range.start;
-  return { key: `${range.start}\n${lines.join("\n")}`, document: file.document, first: range.start, top, lines };
+  const shown = { document: file.document, first: range.start, top, lines };
+  if (match.state === "changed") return { key: `changed ${range.start}\n${lines.join("\n")}`, state: "changed", ...shown };
+  const current = anchorSelection(file.symbols, all, range);
+  if (!sameAnchor(current, pin)) context.onMoved?.(pin.id, current);
+  const hint = moveHint(pin.confirmed ?? pin, current);
+  return { key: `${hint ?? ""}\n${range.start}\n${lines.join("\n")}`, hint, ...shown };
 }
 
 function sameAnchor(a: Omit<SelectionTarget, "path">, b: Omit<SelectionTarget, "path">): boolean {
@@ -99,17 +112,24 @@ function sameAnchor(a: Omit<SelectionTarget, "path">, b: Omit<SelectionTarget, "
 
 async function renderCard(pin: Pin, source: Source, context: RenderContext): Promise<string> {
   const id = escapeHtml(pin.id);
-  const { document, first, top, lines: text, doc } = source;
+  const { document, first, top, lines: text, doc, state, hint } = source;
   const names = pin.type === "symbol" ? [...pin.symbol.container, pin.symbol.name] : pin.anchor.container;
   const title = escapeHtml(names.length > 0 ? names.join(" › ") : (pin.path.split("/").at(-1) ?? pin.path));
   const kind = pin.type === "symbol" ? pin.symbol.kind : first !== undefined && text ? `lines ${first + 1}–${first + text.length}` : "selection";
+  const badge = state === "changed" ? ` <span class="changed-badge">changed</span>` : "";
+  const moved = hint ? ` <button class="moved" data-confirm="${id}" title="${escapeHtml(hint)} Click to dismiss." aria-label="${escapeHtml(hint)} Dismiss.">⤳</button>` : "";
   const addNote = pin.note ? "" : `<button class="link add-note" data-note="${id}" aria-label="Add note to ${title}">Add note</button>`;
   const note = pin.note ? `<div class="note-row"><button class="note-text" data-note="${id}" title="Edit note">${escapeHtml(pin.note)}</button></div>` : "";
   const link =
     addNote +
     `<button class="open" data-open="${id}" title="Open in editor" aria-label="Open ${title} in editor">↗</button>` +
     `<button class="remove" data-remove="${id}" title="Remove pin" aria-label="Remove pin ${title}">×</button>`;
-  const header = `<span class="name">${title}</span> <span class="kind">${kind}</span> <span class="path">${escapeHtml(pin.path)}</span>${link}`;
+  const header = `<span class="name">${title}</span> <span class="kind">${kind}</span>${badge}${moved} <span class="path">${escapeHtml(pin.path)}</span>${link}`;
+  const headerRow = `<div class="header" tabindex="0" draggable="true" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">${header}</div>`;
+  if (state === "ambiguous" && source.candidates) {
+    const picks = source.candidates.map((c) => `<button class="link" data-pick="${id}" data-line="${c.start}">line ${c.start + 1}</button>`).join(" ");
+    return `<div class="pin unresolved ambiguous" data-id="${id}">${headerRow}${note}<p class="note">These lines appear ${source.candidates.length} times in ${escapeHtml(pin.path)}. Pin one: ${picks}</p></div>`;
+  }
   if (!document || first === undefined || top === undefined || !text) {
     return `<div class="pin unresolved" data-id="${id}"><div class="header" tabindex="0" draggable="true" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">${header}</div>${note}<p class="note">Not found in ${escapeHtml(pin.path)}.</p></div>`;
   }
@@ -118,7 +138,10 @@ async function renderCard(pin: Pin, source: Source, context: RenderContext): Pro
   const indent = Math.min(...text.filter((line) => line.trim()).map((line) => line.length - line.trimStart().length));
   const dedented = lines.map((line) => dropPrefix(line, indent));
   if (pin.type === "selection") {
-    return `<div class="pin selection" data-id="${id}"><div class="header" tabindex="0" draggable="true" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">${header}</div>${note}<pre class="code body">${linesToHtml(dedented, context.classes)}</pre></div>`;
+    const actions = state === "changed"
+      ? `<div class="actions">These lines changed. <button class="link" data-repin="${id}">Re-pin as shown</button> <button class="link" data-remove="${id}">Unpin</button></div>`
+      : "";
+    return `<div class="pin selection${state === "changed" ? " changed" : ""}" data-id="${id}">${headerRow}${note}${actions}<pre class="code body">${linesToHtml(dedented, context.classes)}</pre></div>`;
   }
   const signature = linesToHtml(dedented.slice(0, signatureLineCount(text)), context.classes);
   const body = linesToHtml(dedented, context.classes);
@@ -152,8 +175,27 @@ async function resolvePin(pin: Pin): Promise<{ document: vscode.TextDocument; ra
     const node = findSymbol(symbols, pin.symbol);
     return { document, range: node && new vscode.Range(node.range.start.line, node.range.start.character, node.range.end.line, node.range.end.character) };
   }
-  const found = findSelection(symbols, documentLines(document), pin);
+  const match = findSelection(symbols, documentLines(document), pin);
+  const found = match.state === "missing" ? undefined : match.state === "ambiguous" ? match.candidates[0] : match.range;
   return { document, range: found && new vscode.Range(found.start, 0, found.end, document.lineAt(found.end).text.length) };
+}
+
+/**
+ * The anchor and hashes for re-pinning a selection pin: to the lines now at its stored offset when
+ * it changed, or to the copy starting at `line` when it was ambiguous. Undefined when the file no
+ * longer offers that choice.
+ */
+export async function repinTarget(pin: SelectionPin, line?: number): Promise<Omit<SelectionTarget, "path"> | undefined> {
+  const file = await resolveFile(pin.path);
+  if (!file) return undefined;
+  const lines = documentLines(file.document);
+  const match = findSelection(file.symbols, lines, pin);
+  const length = pin.anchor.endLine - pin.anchor.startLine + 1;
+  const range =
+    line === undefined
+      ? match.state === "changed" ? match.range : undefined
+      : hashLines(lines.slice(line, line + length)) === pin.hashes.selection ? { start: line, end: line + length - 1 } : undefined;
+  return range && anchorSelection(file.symbols, lines, range);
 }
 
 /** Opens the pin's file in the active editor group at its symbol or lines, or at the top if they are not found. */

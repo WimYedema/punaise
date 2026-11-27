@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
 import { PRODUCT_NAME, type Pin, type PinStore, type ThemeInfo, type ThemeSet } from "@punaise/core";
-import { escapeHtml, openPin, renderCards, type RenderContext, type RenderedPins } from "./pinRenderer";
+import { escapeHtml, openPin, renderCards, repinTarget, type RenderContext, type RenderedPins } from "./pinRenderer";
 import { CodeHighlighter, StyleClasses } from "./highlighter";
 
 export interface PinboardOptions {
@@ -103,6 +103,13 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
     return { highlighter: this.highlighter, classes: new StyleClasses(), expanded: this.themes.expanded(), shown: new Map(), onMoved };
   }
 
+  /** Re-pins a changed selection to its current lines, or an ambiguous one to the copy at `line`. */
+  private async repin(id: string, line?: number): Promise<void> {
+    const pin = this.store.list().find((p) => p.id === id);
+    const target = pin?.type === "selection" ? await repinTarget(pin, line) : undefined;
+    if (target && this.store.repin(id, target)) await this.updateCards((p) => p.id === id);
+  }
+
   private enqueue(task: () => Promise<void>): Promise<void> {
     this.queue = this.queue.then(task).catch((error: unknown) => console.error("Punaise: rendering failed", error));
     return this.queue;
@@ -110,7 +117,7 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
 
   /** The webview reports cards being opened or closed, so a re-render keeps them that way. */
   private onMessage(message: unknown): void {
-    const m = message as { type?: unknown; id?: unknown; open?: unknown; index?: unknown; text?: unknown; to?: unknown };
+    const m = message as { type?: unknown; id?: unknown; open?: unknown; index?: unknown; text?: unknown; to?: unknown; line?: unknown };
     if (m?.type === "pinCandidate" && typeof m.index === "number") return this.options.onPinCandidate?.(m.index);
     if (m?.type === "clearAll") return this.options.onClearAll?.();
     if (m?.type === "pickTheme") return this.options.onPickTheme?.();
@@ -129,6 +136,10 @@ export class PinboardViewProvider implements vscode.WebviewViewProvider {
     } else if (m.type === "note" && typeof m.text === "string" && this.store.setNote(m.id, m.text)) {
       this.context.shown.delete(m.id); // re-send the card even when the note did not change, to end editing
       void this.updateCards((pin) => pin.id === m.id);
+    } else if (m.type === "confirm" && this.store.confirm(m.id)) {
+      void this.updateCards((pin) => pin.id === m.id);
+    } else if (m.type === "repin") {
+      void this.repin(m.id, typeof m.line === "number" ? m.line : undefined);
     } else if (m.type === "remove" && this.store.remove(m.id)) {
       this.themes.setExpanded(m.id, false);
       this.options.onRemoved?.();
@@ -195,7 +206,7 @@ document.addEventListener("click", (event) => {
     event.preventDefault();
     return;
   }
-  const button = event.target instanceof Element && event.target.closest("button[data-candidate], button[data-open], button[data-remove], button[data-action], button[data-dismiss], button[data-note]");
+  const button = event.target instanceof Element && event.target.closest("button[data-candidate], button[data-open], button[data-remove], button[data-action], button[data-dismiss], button[data-note], button[data-confirm], button[data-repin], button[data-pick]");
   if (!button) return;
   event.preventDefault(); // buttons in a card header must not toggle the card
   event.stopPropagation();
@@ -204,6 +215,9 @@ document.addEventListener("click", (event) => {
   else if (data.open) vscode.postMessage({ type: "open", id: data.open });
   else if (data.remove) vscode.postMessage({ type: "remove", id: data.remove });
   else if (data.note) editNote(button);
+  else if (data.confirm) vscode.postMessage({ type: "confirm", id: data.confirm });
+  else if (data.repin) vscode.postMessage({ type: "repin", id: data.repin });
+  else if (data.pick) vscode.postMessage({ type: "repin", id: data.pick, line: Number(data.line) });
   else if (data.action) vscode.postMessage({ type: data.action });
   else vscode.postMessage({ type: "dismissHint" });
 }, true);
@@ -307,6 +321,11 @@ export function renderPinboardHtml(nonce: string, content: RenderedPins = { html
     details[open] .header::before { content: "▾"; }
     .unresolved .header::before { content: "!"; color: var(--vscode-errorForeground); }
     .selection .header::before { content: "≡"; }
+    .moved { padding: 0 2px; border: none; background: none; font: inherit; font-size: 0.85em; cursor: pointer; color: var(--vscode-descriptionForeground); }
+    .moved:hover { color: var(--vscode-textLink-activeForeground); }
+    .moved:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+    .changed-badge { font-size: 0.85em; color: var(--vscode-editorWarning-foreground, var(--vscode-errorForeground)); }
+    .actions { padding: 0 6px 4px; font-size: 0.9em; color: var(--vscode-descriptionForeground); }
     .name { font-weight: 600; overflow-wrap: anywhere; }
     .kind, .path { color: var(--vscode-descriptionForeground); font-size: 0.9em; }
     .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

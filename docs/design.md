@@ -94,7 +94,8 @@ A `selection` pin keeps a range of whole lines (decision D-7). It stores where t
 - `startLine` and `endLine` are zero-based and inclusive, counted from the anchor's first line.
 - Each hash is the first 16 hex characters of the SHA-256 of the text with all whitespace removed, so reformatting is not a change. `before` and `after` cover the 2 nearest non-blank lines on each side, or fewer at the start or end of the file.
 - Only the `selection` hash decides whether the content changed. The context hashes and the offset only choose between identical copies: prefer a match inside the anchor, then the most matching context hashes, then the one nearest the stored offset.
-- An exact match is followed silently and the stored offset updated. A changed selection is shown as changed and repaired only when the user chooses to.
+- An exact match is followed and the stored anchor updated, but never silently: when the anchor changes, the pin keeps its last confirmed anchor and hashes in an optional `confirmed` object of the same shape, and the card shows a small glyph explaining the move until the user dismisses it or re-pins.
+- A changed selection is shown as changed and repaired only when the user chooses to.
 
 ## Technical direction
 

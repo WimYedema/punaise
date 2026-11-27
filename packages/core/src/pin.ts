@@ -55,6 +55,8 @@ export interface SelectionPin {
   path: string;
   anchor: SelectionAnchor;
   hashes: SelectionHashes;
+  /** Where the lines were last pinned or confirmed, kept after they were followed elsewhere until the user confirms the move. */
+  confirmed?: { anchor: SelectionAnchor; hashes: SelectionHashes };
   note?: string;
 }
 

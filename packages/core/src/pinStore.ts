@@ -1,4 +1,7 @@
-import { isSamePin, isSymbolTarget, normalizeNote, type Pin, type PinTarget, type SelectionTarget } from "./pin.js";
+import { isSamePin, isSymbolTarget, normalizeNote, type Pin, type PinTarget, type SelectionAnchor, type SelectionPin, type SelectionTarget } from "./pin.js";
+
+const sameAnchor = (a: SelectionAnchor, b: SelectionAnchor) =>
+  a.startLine === b.startLine && a.endLine === b.endLine && a.container.join("\0") === b.container.join("\0");
 
 export interface AddResult {
   pin: Pin;
@@ -65,14 +68,45 @@ export class PinStore {
     return true;
   }
 
-  /** Updates where a selection pin's lines are, after they moved. Returns false when no selection pin has this id. */
+  /**
+   * Updates where a selection pin's lines are, after they were followed. A changed anchor keeps the
+   * previous one as `confirmed` until the user confirms the move; moving back clears it.
+   * Returns false when no selection pin has this id.
+   */
   reanchor(id: string, target: Omit<SelectionTarget, "path">): boolean {
-    const pin = this.pins.find((p) => p.id === id);
-    if (pin?.type !== "selection") return false;
+    const pin = this.selection(id);
+    if (!pin) return false;
+    if (!pin.confirmed && !sameAnchor(pin.anchor, target.anchor)) pin.confirmed = { anchor: pin.anchor, hashes: pin.hashes };
+    else if (pin.confirmed && sameAnchor(pin.confirmed.anchor, target.anchor)) delete pin.confirmed;
     pin.anchor = structuredClone(target.anchor);
     pin.hashes = { ...target.hashes };
     this.changed();
     return true;
+  }
+
+  /** Pins a selection pin to new lines chosen by the user, confirming them. Returns false when no selection pin has this id. */
+  repin(id: string, target: Omit<SelectionTarget, "path">): boolean {
+    const pin = this.selection(id);
+    if (!pin) return false;
+    delete pin.confirmed;
+    pin.anchor = structuredClone(target.anchor);
+    pin.hashes = { ...target.hashes };
+    this.changed();
+    return true;
+  }
+
+  /** Accepts where a followed selection pin is now. Returns false when there was nothing to confirm. */
+  confirm(id: string): boolean {
+    const pin = this.selection(id);
+    if (!pin?.confirmed) return false;
+    delete pin.confirmed;
+    this.changed();
+    return true;
+  }
+
+  private selection(id: string): SelectionPin | undefined {
+    const pin = this.pins.find((p) => p.id === id);
+    return pin?.type === "selection" ? pin : undefined;
   }
 
   /** Sets a pin's note, normalized; an empty note removes it. Returns false when no pin has this id. */

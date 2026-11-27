@@ -55,7 +55,7 @@ These came out of the [user journeys](journeys.md) and must be settled by a huma
 | D-4 | Add a simple "Pin with neighbours" action in Phase 1 or 2, before full Phase 3 suggestions? | Phase 1–2 scope | open |
 | D-5 | Guardrail: a note is a short line attached to a pin, and nothing requires one. Adopt as a product principle? | All note features | adopted 2026-11-27 (vision principle 9) |
 | D-6 | Must a symbol's `kind` match for a pin to count as resolved, or only name and container chain, with kind as a tie-breaker? Kinds vary by language server and change on refactors such as function → `const` arrow ([symbol identity spike](spikes/symbol-identity.md)). | design.md resolution states, PUN-004, PUN-008 | decided 2026-11-20: name and container chain must match; kind is a tie-breaker |
-| D-7 | How are selection pins anchored so they survive edits: enclosing symbol plus line offsets, a text fingerprint of the selection, or both? | PUN-031, PUN-033, pin format | decided 2026-11-27: both. An anchor (innermost enclosing symbol, or the file, plus line offsets from its first line) and three whitespace-stripped hashes (the selection, 2 lines before, 2 after). The selection hash alone decides whether the content changed; context and offset only choose between copies. Moves are followed silently; changes are detected and shown, never repaired without the user ([design.md](design.md#selection-pins)) |
+| D-7 | How are selection pins anchored so they survive edits: enclosing symbol plus line offsets, a text fingerprint of the selection, or both? | PUN-031, PUN-033, pin format | decided 2026-11-27: both. An anchor (innermost enclosing symbol, or the file, plus line offsets from its first line) and three whitespace-stripped hashes (the selection, 2 lines before, 2 after). The selection hash alone decides whether the content changed; context and offset only choose between copies. Moves are followed and flagged with a small glyph until dismissed (amended 2026-11-27); changes are detected and shown, never repaired without the user ([design.md](design.md#selection-pins)) |
 
 ## Phase 0: Validation prototype
 
@@ -368,15 +368,17 @@ The items below were refined and approved on 2026-11-27. Items marked *Not ready
 - **Out of scope:** the changed and ambiguous states and their actions (PUN-033); character-level selections within a line; selections across files; following a selection to another file; documentation view and signature view for selection cards.
 - **Note:** 12 source files instead of 8 (at the 1.5× limit): widening `SymbolPin` to a `Pin` union touched five files with one- or two-line type changes. Without a language server the selection anchors to the file. Selection cards are always open, with no collapsed signature view.
 
-### PUN-033 Changed and ambiguous selection pins
+### PUN-033 Moved, changed and ambiguous selection pins
 
-- **Status:** todo · **Owner:** agent · **Tier:** strong · **Estimate:** S · **Depends on:** PUN-031
-- **Description:** Two states that PUN-031 shows as missing. **Changed:** the enclosing symbol is found but the selection hash matches nowhere; the card shows the lines now at the stored offset (same line count) with a "changed" badge and the actions **Re-pin as shown** (recompute the hashes for those lines) and **Unpin**. **Ambiguous:** the enclosing symbol is gone and several matches in the file tie on context and are equally near; the card lists the candidates by line number, clicking one re-pins there. Detection stays read-only: nothing is re-pinned without the user choosing it.
+- **Status:** done · **Owner:** agent · **Tier:** strong · **Estimate:** M (re-sized from S when the moved glyph was folded in) · **Depends on:** PUN-031
+- **Description:** Never change a selection pin silently. **Moved:** when PUN-031 follows the lines and the pin's anchor changes (a new offset inside its symbol, another symbol, or a copy elsewhere), the header shows a small muted `⤳` button whose tooltip says what changed, for example "Moved 2 lines down in Service › run" or "Now in Service › retry; was in Service › run", adding that the surrounding code differs when no context hash matches. The pin keeps where it was last confirmed in an optional `confirmed` field, so the glyph survives restarts; clicking it, or re-pinning, confirms the new place. A whole symbol moving with the lines inside it changes no anchor and shows no glyph. Two states that PUN-031 shows as missing. **Changed:** the enclosing symbol is found but the selection hash matches nowhere; the card shows the lines now at the stored offset (same line count) with a "changed" badge and the actions **Re-pin as shown** (recompute the hashes for those lines) and **Unpin**. **Ambiguous:** the enclosing symbol is gone and several matches in the file tie on context (the stored offset means nothing without its symbol, so nearness does not count); the card lists the candidates by line number, clicking one re-pins there. Detection stays read-only: nothing is re-pinned without the user choosing it.
 - **Acceptance criteria:**
+  - Editing code inside the symbol above a pinned selection shows the glyph with a hint naming the move; clicking it removes the glyph, which stays away after a restart. Editing above the symbol shows no glyph.
   - Editing a pinned selection shows it as changed with the current lines; Re-pin as shown makes it resolved again; Unpin removes it.
   - Deleting the enclosing symbol with two equal copies of the lines left in the file shows the ambiguous state; picking a candidate resolves the pin to it.
-  - Both states can be reached and acted on with the keyboard.
+  - The glyph and both states can be reached and acted on with the keyboard.
 - **Out of scope:** suggesting candidates by similarity rather than exact hash; Git history.
+- **Note:** A changed pin shows the lines at its stored offset, kept inside its symbol. Keyboard access comes from the glyph and actions being ordinary buttons; the webview itself has no automated keyboard test.
 
 ### PUN-020 Recruit external testers
 
