@@ -47,6 +47,7 @@ The `README.md` explains the format in plain language. It is the file an agent r
         "container": ["SimulationService"],
         "fingerprint": "9c1e4b2a"
       },
+      "note": "Retries are not handled here; see the queue worker.",
       "preferredView": "code"
     },
     {
@@ -70,6 +71,7 @@ The `README.md` explains the format in plain language. It is the file an agent r
 - Breaking changes bump `version` and ship with a migration command.
 - `symbol.container` lists enclosing symbols from outermost to innermost. An empty array means top level.
 - `fingerprint` is optional. The extension writes it; hand-written or agent-written files may omit it.
+- `note` is optional: one short line of plain text recording the developer's reasoning. Nothing requires one (decision D-5).
 - Pin `id`s are stable within a theme so that diffs stay readable when pins are reordered.
 - Pin order in the array is the canonical display order.
 - One theme per file, to limit merge conflicts.

@@ -49,11 +49,11 @@ These came out of the [user journeys](journeys.md) and must be settled by a huma
 
 | ID | Decision | Affects | Status |
 | --- | --- | --- | --- |
-| D-1 | Add pin notes and lead status (open / ruled out / confirmed) as optional pin fields in schema v1? | Schema v1, PUN-016, PUN-018 | open |
+| D-1 | Add pin notes and lead status (open / ruled out / confirmed) as optional pin fields in schema v1? | Schema v1, PUN-016, PUN-018 | notes decided 2026-11-27: yes, optional plain text; lead status still open |
 | D-2 | Add an optional `"status": "draft"` field on themes, with `validate` warning when a draft is about to merge? | Schema v1, Phase 2 | open |
 | D-3 | Should `validate` warn by default and fail only for themes marked as maintained? | Phase 2 CLI | open |
 | D-4 | Add a simple "Pin with neighbours" action in Phase 1 or 2, before full Phase 3 suggestions? | Phase 1–2 scope | open |
-| D-5 | Guardrail: a note is a short line attached to a pin, and nothing requires one. Adopt as a product principle? | All note features | open |
+| D-5 | Guardrail: a note is a short line attached to a pin, and nothing requires one. Adopt as a product principle? | All note features | adopted 2026-11-27 (vision principle 9) |
 | D-6 | Must a symbol's `kind` match for a pin to count as resolved, or only name and container chain, with kind as a tie-breaker? Kinds vary by language server and change on refactors such as function → `const` arrow ([symbol identity spike](spikes/symbol-identity.md)). | design.md resolution states, PUN-004, PUN-008 | decided 2026-11-20: name and container chain must match; kind is a tie-breaker |
 
 ## Phase 0: Validation prototype
@@ -170,7 +170,7 @@ Goal: an in-memory pinboard with live, theme-matched code in the right-hand side
 
 ### PUN-010 Phase 0 validation
 
-- **Status:** todo · **Owner:** human · **Tier:** — · **Estimate:** 3 sessions of real work · **Depends on:** PUN-001 to PUN-009, PUN-022
+- **Status:** done · **Owner:** human · **Tier:** — · **Estimate:** 3 sessions of real work · **Depends on:** PUN-001 to PUN-009, PUN-022
 - **Description:** Use the prototype on two real repositories (one TypeScript, one Python, 50k–500k lines) during real investigations. Record findings in `docs/validation/phase-0.md`, answering:
   1. Do pinned symbols stay useful after the initial investigation?
   2. Is the side bar better than split editors and open tabs?
@@ -178,6 +178,7 @@ Goal: an in-memory pinboard with live, theme-matched code in the right-hand side
   4. What friction came up, and what was missing?
   5. Would pasting this set of pins into an agent have helped on the task?
 - **Acceptance criteria:** A written go/no-go decision for Phase 1, and an updated Phase 1 section in this backlog.
+- **Note:** GO on 2026-11-27; see [Phase 0 validation](validation/phase-0.md). Sessions and repository sizes were not recorded, and lasting usefulness could only be judged within a session because pins were not yet persisted.
 
 ### PUN-026 CI on GitHub Actions
 
@@ -205,19 +206,21 @@ Goal: an in-memory pinboard with live, theme-matched code in the right-hand side
 
 ## Phase 1: Personal MVP (not ready)
 
-Phase 1 ships as version `0.2.x` (see [versions](#versions)). These items are placeholders with rough estimates and no tier yet. They are refined after the Phase 0 gate, using what PUN-010 finds. Agents must not start them until a human marks them ready.
+Phase 1 ships as version `0.2.x` (see [versions](#versions)). These items are placeholders with rough estimates and no tier yet. The Phase 0 gate passed on 2026-11-27, and the order below reflects its [findings](validation/phase-0.md). Agents must not start them until a human marks them ready.
 
 | ID | Item | Rough size | Notes |
 | --- | --- | --- | --- |
 | PUN-011 | Persist pins in `workspaceState`, plus JSON export and import | M | Export also covers sharing by clipboard (Journey 4) |
+| PUN-028 | Clear all pins: one action in the panel and a command, undoable | XS | From Phase 0 validation: cleaning up a temporary set |
+| PUN-016 | Pin notes: one short line per pin | S | D-1 and D-5 decided: optional plain text, nothing requires one |
+| PUN-029 | Copy pins as context: Markdown on the clipboard with each pin's path, container chain, note and code, for pasting into an agent | S | From Phase 0 validation; an early slice of Phase 2's Copy Theme as Context |
 | PUN-012 | Personal themes: create, rename, delete, select; automatic scratch theme | M | |
 | PUN-013 | Reorder pins by drag and drop | S | |
 | PUN-014 | Follow-cursor modes (fixed, follow, manual, freeze) with a no-match fallback | L | Split before starting |
 | PUN-015 | Recent trail: last ~20 visited symbols, pinnable after the fact | M | From Journey 3 |
 | PUN-023 | Pin symbols near the cursor: offer symbols textually close to the cursor as one-click pins, next to the candidate strip | S | Close means position in the file, not the call graph (D-4, Phase 3). To decide: what counts as close (siblings, visible symbols, within N lines), how many, separate row or part of the strip. Below PUN-015 in priority |
-| PUN-016 | Pin notes: one short line per pin | S | Depends on D-1, D-5 |
 | PUN-017 | Local usage stats, including follow-cursor hit rate | S | No telemetry; visible only to the user |
-| PUN-018 | Lead status on pins (open, ruled out, confirmed) | S | Depends on D-1 |
+| PUN-018 | Lead status on pins (open, ruled out, confirmed) | S | Depends on the lead-status half of D-1 |
 | PUN-019 | Selection pins and documentation view | M | |
 | PUN-020 | Recruit two or three external testers | human | Start during Phase 0; recruiting takes longer than building |
 | PUN-024 | Pins in the editor: a pin icon in the gutter next to pinned symbols, plus a way to pin from the code itself | S–M | Extensions cannot handle gutter clicks, so options are the line-number context menu, a CodeLens (noisy; maybe only at the cursor) or a hover action |

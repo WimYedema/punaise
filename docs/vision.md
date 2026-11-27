@@ -45,6 +45,7 @@ Eight principles govern scope decisions.
 6. **Quiet by default.** Automatic changes are debounced, explainable, easy to freeze and configurable. The panel never rearranges itself while the developer is reading it.
 7. **Open and portable knowledge.** Shared themes use a documented, versioned JSON format in Git, inspectable without the extension.
 8. **Agent-readable by design.** Any theme can be handed to a coding agent as explicit context, and any agent can write a valid theme file for human review. The format, not the extension, is the long-term asset.
+9. **Notes stay short and optional.** A note is one short line attached to a pin, and nothing requires one. Punaise collects code, not prose.
 
 ## Product model
 
