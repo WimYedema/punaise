@@ -55,6 +55,7 @@ These came out of the [user journeys](journeys.md) and must be settled by a huma
 | D-4 | Add a simple "Pin with neighbours" action in Phase 1 or 2, before full Phase 3 suggestions? | Phase 1–2 scope | open |
 | D-5 | Guardrail: a note is a short line attached to a pin, and nothing requires one. Adopt as a product principle? | All note features | adopted 2026-11-27 (vision principle 9) |
 | D-6 | Must a symbol's `kind` match for a pin to count as resolved, or only name and container chain, with kind as a tie-breaker? Kinds vary by language server and change on refactors such as function → `const` arrow ([symbol identity spike](spikes/symbol-identity.md)). | design.md resolution states, PUN-004, PUN-008 | decided 2026-11-20: name and container chain must match; kind is a tie-breaker |
+| D-7 | How are selection pins anchored so they survive edits: enclosing symbol plus line offsets, a text fingerprint of the selection, or both? | PUN-031, pin format | open |
 
 ## Phase 0: Validation prototype
 
@@ -206,7 +207,7 @@ Goal: an in-memory pinboard with live, theme-matched code in the right-hand side
 
 ## Phase 1: Personal MVP
 
-Phase 1 ships as version `0.2.x` (see [versions](#versions)). These items are placeholders with rough estimates and no tier yet. The Phase 0 gate passed on 2026-11-27, and the order below reflects its [findings](validation/phase-0.md). Agents must not start them until a human marks them ready.
+Phase 1 ships as version `0.2.x` (see [versions](#versions)). The Phase 0 gate passed on 2026-11-27, and the order below reflects its [findings](validation/phase-0.md). Agents must not start them until a human marks them ready.
 
 ### PUN-011 Persist pins per workspace, with JSON export and import
 
@@ -222,21 +223,173 @@ Phase 1 ships as version `0.2.x` (see [versions](#versions)). These items are pl
 - **Out of scope:** themes and `.punaise/` files (PUN-012, Phase 2), notes (PUN-016), remembering expanded cards, multi-root disambiguation of same-named files, sync across machines.
 - **Note:** Restore is tested by saving to and restoring from a memento; a real window reload was not automated. Pins of other types in an imported file (Markdown, notes) are skipped and counted. Also fixed a race in the PUN-022 strip that made its test flaky (separate commit).
 
-The remaining items are placeholders:
+The items below were refined on 2026-11-27 and await human review. An item marked *Draft* must not be started until that line is removed.
 
-| ID | Item | Rough size | Notes |
-| --- | --- | --- | --- |
-| PUN-028 | Clear all pins: one action in the panel and a command, undoable | XS | From Phase 0 validation: cleaning up a temporary set |
-| PUN-016 | Pin notes: one short line per pin | S | D-1 and D-5 decided: optional plain text, nothing requires one |
-| PUN-029 | Copy pins as context: Markdown on the clipboard with each pin's path, container chain, note and code, for pasting into an agent | S | From Phase 0 validation; an early slice of Phase 2's Copy Theme as Context |
-| PUN-012 | Personal themes: create, rename, delete, select; automatic scratch theme | M | |
-| PUN-013 | Reorder pins by drag and drop | S | |
-| PUN-014 | Follow-cursor modes (fixed, follow, manual, freeze) with a no-match fallback | L | Split before starting |
-| PUN-015 | Recent trail: last ~20 visited symbols, pinnable after the fact | M | From Journey 3 |
-| PUN-023 | Pin symbols near the cursor: offer symbols textually close to the cursor as one-click pins, next to the candidate strip | S | Close means position in the file, not the call graph (D-4, Phase 3). To decide: what counts as close (siblings, visible symbols, within N lines), how many, separate row or part of the strip. Below PUN-015 in priority |
-| PUN-017 | Local usage stats, including follow-cursor hit rate | S | No telemetry; visible only to the user |
-| PUN-018 | Lead status on pins (open, ruled out, confirmed) | S | Depends on the lead-status half of D-1 |
-| PUN-019 | Selection pins and documentation view | M | |
-| PUN-020 | Recruit two or three external testers | human | Start during Phase 0; recruiting takes longer than building |
-| PUN-024 | Pins in the editor: a pin icon in the gutter next to pinned symbols, plus a way to pin from the code itself | S–M | Extensions cannot handle gutter clicks, so options are the line-number context menu, a CodeLens (noisy; maybe only at the cursor) or a hover action |
-| PUN-025 | Usage tips in the empty state and quiet panel moments: rotate short tips (pin from the strip, open link, follow-cursor, export), each dismissible | S | Builds on PUN-009's dismissible hint; keep tips short and never more than one at a time |
+**Pin set and theme.** Until PUN-012 lands, "the pins" means the workspace's single pin set. After it, the same actions apply to the current theme.
+
+### PUN-028 Clear all pins
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** XS · **Depends on:** PUN-011
+- **Description:** A **Clear all** action in the panel (next to the strip, shown only when there are pins) and a **Punaise: Clear All Pins** command remove every pin at once. There is no confirmation dialog; instead a notification says "Cleared N pins" with an **Undo** button that restores them with their ids and order. The cleared set is persisted like any other change.
+- **Acceptance criteria:**
+  - Clear all empties the panel, which then shows the empty state.
+  - Undo brings back the same pins in the same order, and they persist.
+  - Clearing an empty pin set does nothing and shows no notification.
+- **Out of scope:** undo for single removals, clearing several themes at once.
+
+### PUN-016 Pin notes
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-011
+- **Description:** Any pin can carry one short line of plain text recording the developer's reasoning (decisions D-1 and D-5). The card shows the note under its header, muted, in collapsed and expanded state. An **Add note** link appears on hover or focus; clicking it, or the note itself, turns it into a single-line text field: Enter saves, Escape cancels, saving an empty note removes it. Notes are trimmed, single-line and limited to 200 characters. They are stored in the optional `note` field of the pin format in [design.md](design.md#format-rules), so persistence, export and import carry them.
+- **Acceptance criteria:**
+  - A note can be added, edited and removed from the card without the mouse, and editing never toggles the card.
+  - Notes survive a restart and round-trip through Copy Pins as JSON and Import.
+  - A note with line breaks or over 200 characters is stored as one trimmed line of at most 200 characters.
+  - Nothing ever requires a note.
+- **Out of scope:** standalone note pins, Markdown in notes, lead status (PUN-018).
+
+### PUN-029 Copy pins as context
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** strong · **Estimate:** S · **Depends on:** PUN-016
+- **Description:** **Punaise: Copy Pins as Context** puts Markdown on the clipboard for pasting into a coding agent, an early, theme-less slice of Phase 2's Copy Theme as Context (Journey 7). A quick pick offers **Signatures** or **Full code**, each with a size estimate (characters and approximate tokens). Each pin becomes a heading with its container chain, kind and path, its note as a quote, and its code in a fenced block tagged with the file's language. Pins that do not resolve are listed as "not found at <path>" so the agent sees that they are stale. Code is read live, as in the cards; nothing is stored. The format is written down in `docs/agent-context.md`, because Phase 2 builds on it.
+- **Acceptance criteria:**
+  - Both choices produce the documented format, in pin order, with notes and not-found pins included.
+  - The size estimates shown match the copied text.
+  - The format is documented and covered by a test on the TypeScript fixture.
+- **Out of scope:** the MCP server and CLI (Phase 2), documentation views, theme metadata.
+
+### PUN-012 Personal themes
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** strong · **Estimate:** M · **Depends on:** PUN-011, PUN-028
+- **Description:** Pins belong to named personal themes, stored per workspace. A theme has a name, an optional description (for an investigation, the question being asked, as in Journey 3) and its ordered pins, in the theme shape of [design.md](design.md#example-theme). A **Scratch** theme always exists and is where pins go when no other theme is chosen, so no setup is needed (Journey 1). The panel header shows the current theme's name; clicking it opens a quick pick to switch, create, rename or delete themes, and the same actions exist as commands. Each theme remembers which cards were expanded. The pin set saved by PUN-011 becomes the Scratch theme on first start. Export, import, clear and copy act on the current theme; export includes the theme's name and description.
+- **Acceptance criteria:**
+  - Themes can be created, renamed, deleted and switched from the panel and from commands; deleting a theme offers undo.
+  - Scratch cannot be deleted, and pinning works with no setup.
+  - Themes, their pins and their expanded cards survive a restart.
+  - Pins saved by 0.2.0 appear in Scratch after upgrading.
+  - An exported theme imports as a new theme with the same name, or into the current theme, as the user chooses.
+- **Out of scope:** repository themes in `.punaise/` (Phase 2), follow-cursor (PUN-014), moving pins between themes (later), scroll-position restore per theme.
+
+### PUN-013 Reorder pins
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-011
+- **Description:** Cards can be dragged to a new position; a drop indicator shows where the card will land. For keyboard users, `Alt+Up` and `Alt+Down` on a focused card header move it by one place. The new order is the canonical pin order, persisted and exported. Dragging never toggles, opens or removes a card.
+- **Acceptance criteria:**
+  - Dragging a card to any position, including first and last, gives that order, which survives a restart.
+  - The keyboard moves work and keep focus on the moved card.
+  - Pin ids do not change when reordering.
+- **Out of scope:** dragging pins between themes or into the editor.
+
+### PUN-014 Follow-cursor and fixed modes
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** strong · **Estimate:** M · **Depends on:** PUN-012
+- **Description:** The panel gets a mode, shown and switched in its header. **Fixed** (the default) always shows the chosen theme. **Follow** switches, about 200 ms after the cursor stops, to the personal theme that contains the symbol under the cursor, or failing that the file, and says why ("contains this function", "contains a pin in this file"). When several themes match, the one used most recently wins. When nothing matches, the panel keeps showing the theme it showed last (the fallback), with a muted "no theme for this code" line so the user knows following is working. Switching never happens while the pointer is over the panel or a card is being edited, and expanded cards stay as they were per theme. Matching is exact (name and container chain, then path); broader relevance is Phase 3.
+- **Acceptance criteria:**
+  - In Follow mode, moving into a symbol pinned in another theme switches to that theme within about a quarter second of the cursor stopping, with the reason shown.
+  - With no match the panel stays put and shows the no-match line.
+  - Fixed mode never switches. The mode survives a restart.
+  - Matching costs no more than one symbol lookup per cursor stop, whatever the number of themes.
+- **Out of scope:** manual and freeze modes (PUN-030), repository themes, relevance ranking.
+
+### PUN-030 Manual and freeze modes
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-014
+- **Description:** Two more modes, completing the roadmap's set. **Manual** never switches by itself; when another theme matches the cursor, the header offers it as a one-click "Switch to <theme>" chip with the reason. **Freeze** pauses Follow temporarily (for reading) and returns to Follow when unfrozen; a **Punaise: Toggle Freeze** command with a default keybinding (not a Ctrl+Alt combination) toggles it, and the header shows that the panel is frozen.
+- **Acceptance criteria:**
+  - Manual mode offers matching themes and switches only when the chip is clicked.
+  - Freeze stops all automatic switching until unfrozen, then Follow resumes.
+- **Out of scope:** per-theme modes.
+
+### PUN-015 Recent trail
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** M · **Depends on:** PUN-022
+- **Description:** Punaise remembers the last 20 distinct symbols the cursor rested in for at least two seconds (Journey 3: "pin it from the trail of recently visited symbols"), using the strip's symbol lookup. **Punaise: Pin from Recent Symbols…** and a **Recent** link in the strip open a quick pick, newest first, showing name, container chain and path, with already pinned symbols marked; choosing one pins it. The trail is kept per workspace and survives restarts, so yesterday's trail is there in the morning. It stores identity only, like pins.
+- **Acceptance criteria:**
+  - Symbols visited for two seconds or more appear in the trail, newest first, without duplicates; brief passes do not.
+  - Pinning from the trail works for symbols in files that are not open.
+  - The trail holds at most 20 entries and survives a restart.
+- **Out of scope:** showing the trail as a panel section, navigation history across files that have no symbols.
+
+### PUN-023 Pin symbols near the cursor
+
+- *Not ready: needs the human to choose what "near" means.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-022
+- **Description:** Offer symbols textually close to the cursor as one-click pins, after the candidate strip's chips. Close means position in the file, not the call graph (D-4, Phase 3). **Proposed:** the previous and next sibling of the innermost symbol under the cursor, shown as dimmed chips after a separator, so the strip stays one line.
+- **To decide:** siblings, symbols visible in the editor, or within N lines; how many to show.
+- **Acceptance criteria (for the proposal):**
+  - With the cursor in a method, its neighbouring methods appear as dimmed chips and pin on click.
+  - At the start or end of a container only the existing neighbour appears.
+- **Out of scope:** call-graph neighbours.
+
+### PUN-017 Local usage stats
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-014
+- **Description:** Punaise counts, locally and per day, what the [roadmap's metrics](roadmap.md#success-metrics) need: pins created (by shortcut, strip, trail or import), cards expanded, pin-to-source navigations, copies as context, and in Follow mode the follow-cursor hit rate (cursor stops that found a matching theme, out of all cursor stops). Counts are kept in `globalState` for the last 90 days and never leave the machine. **Punaise: Show Usage Stats** opens them as a read-only Markdown document the user can read or choose to share; **Punaise: Reset Usage Stats** clears them.
+- **Acceptance criteria:**
+  - Each counted action increments its count, and the hit rate is right for a scripted sequence of cursor stops.
+  - The stats document lists counts per week and totals, with no file paths or symbol names.
+  - No network request is made (checked by reviewing the code for network APIs).
+- **Out of scope:** sending stats anywhere, charts.
+
+### PUN-018 Lead status on pins
+
+- *Not ready: blocked on the lead-status half of D-1.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-016, D-1
+- **Description:** If D-1 adopts it: an optional `status` on pins, one of open, ruled out or confirmed (Journey 3), shown as a subtle badge on the card and set from a small control next to the note. A filter in the header hides ruled-out pins. Stored, exported and copied as context with the pin.
+- **Acceptance criteria:** a status can be set and cleared from the card and the keyboard; it survives restart and export; the filter hides ruled-out pins and shows how many are hidden.
+- **Out of scope:** statuses beyond the three.
+
+### PUN-019 Documentation view
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-006
+- **Description:** A card can show the symbol's documentation, the vision's third view: its docstring or leading doc comment (JSDoc, Python docstring) taken from the source, rendered as Markdown under the signature in a muted style. Cards without documentation show nothing extra. Rendering stays in the extension host; the webview gets sanitised HTML with no scripts, images or links that load anything.
+- **Acceptance criteria:**
+  - A TypeScript function with JSDoc and a Python function with a docstring show their documentation; one without shows none.
+  - Documentation updates live with the code (PUN-008).
+  - Markdown in documentation cannot inject script or load remote content.
+- **Out of scope:** hover-provider documentation, linked Markdown files, selection pins (PUN-031).
+
+### PUN-031 Selection pins
+
+- *Not ready: blocked on D-7 (how selection pins are anchored).*
+- **Status:** todo · **Owner:** agent · **Tier:** strong · **Estimate:** M · **Depends on:** PUN-011, D-7
+- **Description:** Pin an arbitrary selection of code, not only a whole symbol: a new pin type `selection` in the pin format, shown as a card like a symbol pin, kept live, and re-found after edits by the anchoring that D-7 settles.
+- **Acceptance criteria:** to be written once D-7 is decided.
+- **Out of scope:** selections across files.
+
+### PUN-020 Recruit external testers
+
+- **Status:** todo · **Owner:** human · **Tier:** — · **Estimate:** — · **Depends on:** —
+- **Description:** Find two or three developers outside the project who will use Punaise on their own repositories during Phase 1. Recruiting takes longer than building, so start now.
+- **Acceptance criteria:** at least two testers have installed the pre-release and agreed to share feedback (and, if they choose, their usage stats from PUN-017) after two weeks.
+
+### PUN-024 Pins in the editor
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** S · **Depends on:** PUN-008
+- **Description:** A small pin icon in the editor gutter on the first line of every pinned symbol in the visible files, like a breakpoint dot, kept up to date as code moves. A **Pin Symbol** entry in the line-number context menu pins the innermost symbol on that line, close to the breakpoint gesture. Extensions cannot handle clicks in the gutter itself, so the icon is display-only.
+- **Acceptance criteria:**
+  - Pinned symbols show the icon in open editors; it follows edits and disappears when the pin is removed.
+  - Right-clicking a line number inside a function offers Pin Symbol, which pins it.
+  - A setting turns the gutter icon off.
+- **Out of scope:** CodeLens, hover actions, icons in the minimap or scrollbar.
+
+### PUN-025 Usage tips
+
+- *Draft: awaiting human review.*
+- **Status:** todo · **Owner:** agent · **Tier:** standard · **Estimate:** XS · **Depends on:** PUN-009
+- **Description:** One short tip at the bottom of the panel, building on PUN-009's dismissible hint: for example pinning from the strip, the open link, notes, Copy Pins as Context and follow-cursor. A tip changes only when the panel is opened, never while it is visible. Each tip can be dismissed, and **Don't show tips** hides them all; both are remembered in `globalState`. Tips only mention features that exist in the installed version.
+- **Acceptance criteria:**
+  - At most one tip is visible, and it does not change while the panel is open.
+  - Dismissed tips do not come back; Don't show tips hides all of them after a restart.
+- **Out of scope:** tips anywhere outside the panel, onboarding walkthroughs.
